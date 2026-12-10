@@ -1,0 +1,51 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python environments and caches
+server/.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Runtime data and generated media
+server/cuberize.db
+server/*.db-*
+media/
+artifacts/
+renders/
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.sw?
+
+# Graphify outputs are intentionally tracked when generated for this project.
+graphify-out/.graphify_root
+graphify-out/cache/last_query_stamp
+
