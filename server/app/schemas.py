@@ -1,4 +1,4 @@
-"""Public request/response and agent-handoff contracts for the API prototype."""
+"""Versioned API contracts used by the local CubeRize application."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ class Skill(APIModel):
     id: str
     name: str
     instructions: str
-    description: str
+    description: str = ""
     owner_id: str
     version: int = 1
     created_at: datetime
@@ -58,25 +58,31 @@ class StyleCreate(APIModel):
     name: str = Field(min_length=1, max_length=120)
     skill_id: str
     visibility: Visibility = Visibility.PRIVATE
-    # Optional discovery labels; they do not define the visual style.
     category: str = Field(default="", max_length=80)
 
 
 class Style(APIModel):
     id: str
     name: str
-    skill_id: str
-    skill_version: int
+    skill_id: str | None = None
+    skill_version: int = 1
     owner_id: str
     visibility: Visibility
-    category: str
+    category: str = ""
     version: int = 1
+    favorite: bool = False
+    needs_definition: bool = False
     created_at: datetime
     updated_at: datetime
 
 
 class ReplaceStyleSkill(APIModel):
     skill_id: str
+
+
+class StylePatch(APIModel):
+    visibility: Visibility | None = None
+    favorite: bool | None = None
 
 
 class RoutineCreate(APIModel):
@@ -93,8 +99,8 @@ class Routine(APIModel):
     name: str
     style_id: str
     video_format: VideoFormat
-    prompt: str
-    review_mode: ReviewMode
+    prompt: str = ""
+    review_mode: ReviewMode = ReviewMode.KEY_STAGES
     created_at: datetime
     updated_at: datetime
 
@@ -106,6 +112,13 @@ class VideoCreate(APIModel):
     routine_id: str | None = None
 
 
+class Scene(APIModel):
+    id: str = Field(min_length=1, max_length=120)
+    narration: str = Field(default="", max_length=8000)
+    visual: str = Field(default="", max_length=8000)
+    duration_seconds: float = Field(default=4.0, ge=0.25, le=1800.0)
+
+
 class Video(APIModel):
     id: str
     owner_id: str
@@ -113,16 +126,26 @@ class Video(APIModel):
     style_id: str
     video_format: VideoFormat
     routine_id: str | None = None
-    # Frozen when this video is created, so later style updates cannot rewrite it.
+    run_id: str | None = None
+    prompt: str = ""
+    style_name_snapshot: str = ""
     skill_id_snapshot: str
     skill_version_snapshot: int
+    skill_instructions_snapshot: str = ""
+    scenes: list[Scene] = Field(default_factory=list)
+    duration_seconds: float = 0
     status: str = "building"
+    output_url: str | None = None
+    thumbnail_url: str | None = None
+    channel: str = "Main channel"
     created_at: datetime
 
 
-class AgentStageInput(APIModel):
-    """Versioned input envelope passed to one production stage."""
+class SceneUpdate(APIModel):
+    scenes: list[Scene] = Field(min_length=1, max_length=120)
 
+
+class AgentStageInput(APIModel):
     schema_version: int = 1
     run_id: str
     stage_id: str
@@ -132,8 +155,6 @@ class AgentStageInput(APIModel):
 
 
 class AgentStageOutput(APIModel):
-    """Structured result envelope; actual agent providers are not implemented."""
-
     schema_version: int = 1
     run_id: str
     stage_id: str
@@ -144,8 +165,6 @@ class AgentStageOutput(APIModel):
 
 
 class AgentHandoff(APIModel):
-    """Durable-handoff shape between stages, not an execution command."""
-
     schema_version: int = 1
     run_id: str
     from_stage: str
@@ -158,8 +177,18 @@ class WorkflowStart(APIModel):
     title: str = Field(min_length=1, max_length=200)
     video_format: VideoFormat
     style_id: str
-    prompt: str = Field(default="", max_length=12_000)
+    prompt: str = Field(min_length=1, max_length=12_000)
     review_mode: ReviewMode = ReviewMode.KEY_STAGES
+    duration_seconds: float = Field(default=30, ge=8, le=1800)
+    routine_id: str | None = None
+
+
+class StageRecord(APIModel):
+    id: str
+    state: StageState = StageState.QUEUED
+    artifact_refs: list[str] = Field(default_factory=list)
+    result: dict[str, Any] = Field(default_factory=dict)
+    error: str | None = None
 
 
 class WorkflowRun(APIModel):
@@ -173,8 +202,11 @@ class WorkflowRun(APIModel):
     skill_version_snapshot: int
     prompt: str
     review_mode: ReviewMode
+    duration_seconds: float = 30
     state: StageState
-    stages: list[dict[str, Any]]
+    stages: list[StageRecord]
+    video_id: str
+    error: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -187,6 +219,5 @@ class HandoffAccepted(APIModel):
 
 class ExportRequest(APIModel):
     video_id: str
-    container: str = Field(pattern=r"^(mp4|mov|webm)$")
-    # Encoding options remain unvalidated provider-specific data in this prototype.
+    container: str = Field(default="mp4", pattern=r"^mp4$")
     options: dict[str, Any] = Field(default_factory=dict)

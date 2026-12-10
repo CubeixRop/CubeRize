@@ -1,0 +1,425 @@
+"""Durable, local orchestration for the CubeRize production stages."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+from typing import Callable
+
+from .agents import ChatCompletionClient
+from .schemas import Scene, StageRecord, StageState, Video, WorkflowRun
+
+RunLoader = Callable[[str], WorkflowRun | None]
+VideoLoader = Callable[[str], Video | None]
+Saver = Callable[[str, object], None]
+
+STAGES = ("script", "storyboard", "visuals", "audio", "assembly", "qa")
+
+
+def _read_json_object(text: str) -> dict:
+    """Read an object from a provider response, tolerating a Markdown fence."""
+    value = text.strip()
+    if value.startswith("```"):
+        value = re.sub(r"^```(?:json)?\s*|\s*```$", "", value, flags=re.IGNORECASE).strip()
+    start = value.find("{")
+    if start < 0:
+        raise ValueError("An agent did not return the required JSON object")
+    try:
+        parsed, _ = json.JSONDecoder().raw_decode(value[start:])
+    except json.JSONDecodeError:
+        raise ValueError("An agent returned invalid JSON") from None
+    if not isinstance(parsed, dict):
+        raise ValueError("An agent must return a JSON object")
+    return parsed
+
+
+def _normalize_scenes(raw_scenes: list[object], total_seconds: float) -> list[dict]:
+    """Validate scene content and fit positive model-provided weights to target time."""
+    count = len(raw_scenes)
+    if count < max(1, int((total_seconds + 179.999) // 180)):
+        raise ValueError("The Storyboard agent returned too few scenes for the requested duration")
+    normalized: list[dict] = []
+    weights: list[float] = []
+    for index, raw_scene in enumerate(raw_scenes):
+        if not isinstance(raw_scene, dict):
+            raise ValueError("The Storyboard agent returned a scene that is not an object")
+        narration = raw_scene.get("narration")
+        visual = raw_scene.get("visual", "")
+        if not isinstance(narration, str) or not narration.strip() or len(narration) > 8000:
+            raise ValueError("The Storyboard agent returned empty or oversized narration")
+        if not isinstance(visual, str) or len(visual) > 8000:
+            raise ValueError("The Storyboard agent returned an oversized visual description")
+        try:
+            weight = float(raw_scene.get("duration_seconds", 1))
+        except (TypeError, ValueError):
+            weight = 1.0
+        if not 0 < weight < float("inf"):
+            weight = 1.0
+        normalized.append({
+            "id": f"scene-{index + 1:03d}",
+            "narration": narration.strip(),
+            "visual": visual.strip(),
+        })
+        weights.append(weight)
+
+    if total_seconds < count * 0.25 or total_seconds > count * 180:
+        raise ValueError("The Storyboard agent returned a scene count that cannot fit the requested duration")
+
+    durations = [0.0] * count
+    open_indices = set(range(count))
+    remaining = total_seconds
+    while open_indices:
+        weight_sum = sum(weights[index] for index in open_indices)
+        clipped = False
+        for index in tuple(open_indices):
+            proposed = remaining * weights[index] / weight_sum
+            if proposed < 0.25:
+                durations[index] = 0.25
+                remaining -= 0.25
+                open_indices.remove(index)
+                clipped = True
+                break
+            if proposed > 180:
+                durations[index] = 180.0
+                remaining -= 180.0
+                open_indices.remove(index)
+                clipped = True
+                break
+        if not clipped:
+            for index in open_indices:
+                durations[index] = remaining * weights[index] / weight_sum
+            break
+
+    for scene, duration in zip(normalized, durations, strict=True):
+        scene["duration_seconds"] = duration
+    return normalized
+
+
+class WorkflowManager:
+    """Runs local processing in background threads while persisting every stage."""
+
+    def __init__(
+        self,
+        load_run: RunLoader,
+        load_video: VideoLoader,
+        save_run: Saver,
+        save_video: Saver,
+        media_root: Path,
+        max_workers: int = 2,
+    ) -> None:
+        self.load_run = load_run
+        self.load_video = load_video
+        self.save_run = save_run
+        self.save_video = save_video
+        self.media_root = media_root
+        self.executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="cuberize")
+        self._events: dict[str, threading.Event] = {}
+        self._futures: dict[str, Future[None]] = {}
+        self._lock = threading.RLock()
+
+    def submit(self, run_id: str) -> None:
+        with self._lock:
+            current = self._futures.get(run_id)
+            if current and not current.done():
+                return
+            event = self._events.setdefault(run_id, threading.Event())
+            if event.is_set():
+                raise RuntimeError("A stopped workflow cannot be resumed")
+            self._futures[run_id] = self.executor.submit(self._execute, run_id, event)
+
+    def cancel(self, run_id: str) -> None:
+        with self._lock:
+            event = self._events.setdefault(run_id, threading.Event())
+            event.set()
+            run = self.load_run(run_id)
+            if run is None or run.state in {StageState.COMPLETE, StageState.FAILED, StageState.STOPPED}:
+                return
+            stages = [
+                stage.model_copy(update={"state": StageState.STOPPED})
+                if stage.state in {StageState.RUNNING, StageState.QUEUED, StageState.WAITING_REVIEW} else stage
+                for stage in run.stages
+            ]
+            stopped = run.model_copy(update={"state": StageState.STOPPED, "stages": stages})
+            self.save_run("run", stopped)
+            video = self.load_video(run.video_id)
+            if video:
+                self.save_video("video", video.model_copy(update={"status": "stopped"}))
+
+    def close(self, wait: bool = False) -> None:
+        self.executor.shutdown(wait=wait, cancel_futures=not wait)
+
+    def _execute(self, run_id: str, cancelled: threading.Event) -> None:
+        try:
+            for index, stage_name in enumerate(STAGES):
+                run = self.load_run(run_id)
+                if run is None or run.state == StageState.STOPPED or cancelled.is_set():
+                    return
+                if run.stages[index].state == StageState.COMPLETE:
+                    continue
+                self._set_stage(run_id, index, StageState.RUNNING)
+                try:
+                    result, artifacts = self._run_stage(stage_name, run_id, cancelled)
+                    run = self.load_run(run_id)
+                    if run is None or run.state == StageState.STOPPED or cancelled.is_set():
+                        return
+                    self._set_stage(run_id, index, StageState.COMPLETE, result=result, artifacts=artifacts)
+                    self._apply_stage_to_video(stage_name, run_id, result)
+                except Exception as exc:  # persisted for visible recovery; no tracebacks sent to the UI
+                    run = self.load_run(run_id)
+                    if run is None or run.state == StageState.STOPPED or cancelled.is_set():
+                        return
+                    self._set_stage(run_id, index, StageState.FAILED, error=str(exc)[:1000])
+                    self._finish_video(run_id, "failed")
+                    return
+
+                run = self.load_run(run_id)
+                if run is None or cancelled.is_set() or run.state == StageState.STOPPED:
+                    return
+                should_review = (
+                    run.review_mode == "each_stage"
+                    or (run.review_mode == "key_stages" and stage_name in {"script", "qa"})
+                )
+                if should_review:
+                    self._set_run_state(run_id, StageState.WAITING_REVIEW)
+                    return
+
+            run = self.load_run(run_id)
+            if run is not None and run.state != StageState.STOPPED and not cancelled.is_set():
+                self._set_run_state(run_id, StageState.COMPLETE)
+                self._finish_video(run_id, "ready")
+        finally:
+            # Keep the event for paused runs; clear only terminal ones.
+            run = self.load_run(run_id)
+            if run is None or run.state in {StageState.COMPLETE, StageState.FAILED, StageState.STOPPED}:
+                with self._lock:
+                    self._events.pop(run_id, None)
+
+    def _run_stage(self, name: str, run_id: str, cancelled: threading.Event) -> tuple[dict, list[str]]:
+        run = self.load_run(run_id)
+        video = self.load_video(run.video_id) if run else None
+        if run is None or video is None:
+            raise RuntimeError("Workflow or video record is missing")
+        prior = {stage.id: stage.result for stage in run.stages if stage.state == StageState.COMPLETE}
+
+        if name == "script":
+            client = ChatCompletionClient()
+            if client.config.configured:
+                narration = client.complete(
+                    "You are the Script Writer agent for a video production workflow. "
+                    "Write a clear, accurate voice-over from the supplied brief. Keep the requested "
+                    "topic and style instructions, avoid unsupported factual claims, and return only "
+                    "the narration text without headings or production notes.",
+                    json.dumps({
+                        "title": video.title,
+                        "format": video.video_format,
+                        "target_duration_seconds": run.duration_seconds,
+                        "brief": video.prompt,
+                        "style_skill_instructions": video.skill_instructions_snapshot,
+                    }, ensure_ascii=False),
+                    max_tokens=4000,
+                )
+                if len(narration) > 40000:
+                    raise ValueError("The Script Writer returned more than 40,000 characters")
+                return ({"agent": "Script Writer", "mode": "model", "narration": narration}, [])
+            return ({
+                "agent": "Script Writer",
+                "mode": "offline",
+                "narration": video.prompt,
+                "source": "user_prompt",
+                "note": "No model provider is configured; the brief is used as narration.",
+            }, [])
+
+        if name == "storyboard":
+            script = str(prior.get("script", {}).get("narration") or video.prompt)
+            total = max(8.0, float(run.duration_seconds))
+            client = ChatCompletionClient()
+            if client.config.configured:
+                response = client.complete(
+                    "You are the Storyboard agent. Divide the supplied narration into a concise "
+                    "sequence of scenes suitable for the requested video duration. Return only valid "
+                    'JSON shaped as {"scenes":[{"narration":"...","visual":"...","duration_seconds":4}]}. '
+                    "Keep every spoken word in scene narration, describe a concrete visible subject in "
+                    "each visual, use 1 to 32 scenes, and use positive duration weights.",
+                    json.dumps({
+                        "title": video.title,
+                        "format": video.video_format,
+                        "target_duration_seconds": total,
+                        "minimum_scene_count": max(1, int((total + 179.999) // 180)),
+                        "narration": script,
+                        "style_skill_instructions": video.skill_instructions_snapshot,
+                    }, ensure_ascii=False),
+                    max_tokens=6000,
+                )
+                raw_scenes = _read_json_object(response).get("scenes")
+                if not isinstance(raw_scenes, list) or not 1 <= len(raw_scenes) <= 32:
+                    raise ValueError("The Storyboard agent must return between 1 and 32 scenes")
+                scenes = _normalize_scenes(raw_scenes, total)
+                return ({"agent": "Storyboard", "mode": "model", "scenes": scenes}, [])
+
+            chunks = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", script) if part.strip()]
+            if not chunks:
+                chunks = [script.strip()]
+            max_scenes = min(32, max(1, int(total / 0.25)))
+            if len(chunks) > max_scenes:
+                group_size = (len(chunks) + max_scenes - 1) // max_scenes
+                chunks = [" ".join(chunks[i:i + group_size]) for i in range(0, len(chunks), group_size)]
+            if len(chunks) < max(1, int((total + 179.999) // 180)):
+                raise ValueError("Offline mode cannot create enough narration scenes for this duration. Configure a model provider or use a shorter duration.")
+            per_scene = total / len(chunks)
+            scenes = [
+                Scene(
+                    id=f"scene-{i + 1:03d}", narration=chunk,
+                    visual=f"A printed field note on a warm desk, with a paper prop illustrating: {chunk[:180]}",
+                    duration_seconds=per_scene,
+                ).model_dump(mode="json")
+                for i, chunk in enumerate(chunks)
+            ]
+            return ({
+                "agent": "Storyboard",
+                "mode": "offline",
+                "scenes": scenes,
+                "note": "No model provider is configured; scene boundaries are derived from the supplied narration.",
+            }, [])
+
+        if name == "visuals":
+            scenes = prior.get("storyboard", {}).get("scenes", [])
+            client = ChatCompletionClient()
+            if client.config.configured:
+                response = client.complete(
+                    "You are the Visual Director agent. For each supplied scene, write a short, concrete "
+                    "visual description that follows the saved style skill. Every beat must show a "
+                    "recognizable physical or screen object; the first three seconds must be object-first. "
+                    "Put any type on an object, never use a text-only card or a flat black field. Return only "
+                    'valid JSON shaped as {"visuals":["description", ...]} with exactly one item per scene.',
+                    json.dumps({
+                        "style_skill_instructions": video.skill_instructions_snapshot,
+                        "scenes": [{"narration": scene.get("narration", "")} for scene in scenes],
+                    }, ensure_ascii=False),
+                    max_tokens=4000,
+                )
+                visuals = _read_json_object(response).get("visuals")
+                if not isinstance(visuals, list) or len(visuals) != len(scenes):
+                    raise ValueError("The Visual Director must return exactly one visual description per scene")
+                if any(not isinstance(item, str) or not item.strip() or len(item) > 4000 for item in visuals):
+                    raise ValueError("The Visual Director returned an empty or oversized visual description")
+                prepared = [
+                    {**scene, "visual": visuals[index].strip()}
+                    for index, scene in enumerate(scenes)
+                ]
+                return ({"agent": "Visual Director", "mode": "model", "scenes": prepared}, [])
+
+            prepared = []
+            for scene in scenes:
+                if cancelled.is_set():
+                    raise InterruptedError("Workflow cancelled")
+                prepared.append({
+                    **scene,
+                    "visual": str(scene.get("visual") or scene.get("narration") or ""),
+                })
+            return ({
+                "agent": "Visual Director",
+                "mode": "offline",
+                "scenes": prepared,
+                "note": "No model provider is configured; the local renderer uses its built-in object-first illustration.",
+            }, [])
+
+        if name == "audio":
+            script = str(prior.get("script", {}).get("narration") or video.prompt)
+            return ({"agent": "Audio Prep", "mode": "local", "source": "system text-to-speech renderer", "narration": script}, [])
+
+        if name == "assembly":
+            from .media import render_video
+
+            scenes = prior.get("visuals", {}).get("scenes") or prior.get("storyboard", {}).get("scenes", [])
+            output_dir = self.media_root / video.id
+            rendered = render_video(scenes, output_dir, video.video_format, cancelled.is_set)
+            return ({
+                "filename": Path(rendered["output_path"]).name,
+                "thumbnail": Path(rendered["thumbnail_path"]).name,
+                "duration_seconds": rendered["duration_seconds"],
+                "width": rendered["width"],
+                "height": rendered["height"],
+                "audio_mode": rendered["audio_mode"],
+                "file_url": f"/api/videos/{video.id}/file",
+                "thumbnail_url": f"/api/videos/{video.id}/thumbnail",
+            }, [f"/api/videos/{video.id}/file", f"/api/videos/{video.id}/thumbnail"])
+
+        if name == "qa":
+            assembly = prior.get("assembly", {})
+            output = self.media_root / video.id / str(assembly.get("filename", "video.mp4"))
+            if not output.is_file() or output.stat().st_size < 1024:
+                raise RuntimeError("The rendered MP4 is missing or incomplete")
+            return ({"passed": True, "file_bytes": output.stat().st_size, "checks": ["file_exists", "non_empty"]}, [])
+
+        raise RuntimeError(f"Unknown workflow stage: {name}")
+
+    def _set_stage(
+        self,
+        run_id: str,
+        index: int,
+        state: StageState,
+        *,
+        result: dict | None = None,
+        artifacts: list[str] | None = None,
+        error: str | None = None,
+    ) -> None:
+        with self._lock:
+            run = self.load_run(run_id)
+            event = self._events.get(run_id)
+            if run is None or run.state == StageState.STOPPED or (event and event.is_set()):
+                return
+            stages = list(run.stages)
+            old = stages[index]
+            stages[index] = old.model_copy(update={
+                "state": state,
+                "result": result if result is not None else old.result,
+                "artifact_refs": artifacts if artifacts is not None else old.artifact_refs,
+                "error": error,
+            })
+            updated = run.model_copy(update={
+                "stages": stages,
+                "state": StageState.RUNNING if state != StageState.FAILED else StageState.FAILED,
+            })
+            self.save_run("run", updated)
+
+    def _set_run_state(self, run_id: str, state: StageState) -> None:
+        with self._lock:
+            run = self.load_run(run_id)
+            event = self._events.get(run_id)
+            if run is None or run.state == StageState.STOPPED or (event and event.is_set()):
+                return
+            self.save_run("run", run.model_copy(update={"state": state}))
+
+    def _apply_stage_to_video(self, name: str, run_id: str, result: dict) -> None:
+        with self._lock:
+            run = self.load_run(run_id)
+            video = self.load_video(run.video_id) if run else None
+            event = self._events.get(run_id)
+            if video is None or (run and run.state == StageState.STOPPED) or (event and event.is_set()):
+                return
+            updates: dict = {}
+            if name == "storyboard":
+                from .schemas import Scene
+                updates["scenes"] = [Scene.model_validate(scene) for scene in result.get("scenes", [])]
+            elif name == "visuals":
+                from .schemas import Scene
+                updates["scenes"] = [Scene.model_validate(scene) for scene in result.get("scenes", [])]
+            elif name == "assembly":
+                updates.update({
+                    "output_url": result.get("file_url"),
+                    "thumbnail_url": result.get("thumbnail_url"),
+                    "duration_seconds": result.get("duration_seconds", video.duration_seconds),
+                })
+            if updates:
+                self.save_video("video", video.model_copy(update=updates))
+
+    def _finish_video(self, run_id: str, status: str) -> None:
+        with self._lock:
+            run = self.load_run(run_id)
+            video = self.load_video(run.video_id) if run else None
+            event = self._events.get(run_id)
+            if video is not None and run and run.state != StageState.STOPPED and not (event and event.is_set()):
+                self.save_video("video", video.model_copy(update={"status": status}))

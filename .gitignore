@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+server/app/static/
 
 # Environment and credentials
 .env
@@ -48,4 +49,7 @@ pnpm-debug.log*
 # Graphify outputs are intentionally tracked when generated for this project.
 graphify-out/.graphify_root
 graphify-out/cache/last_query_stamp
+# Local build state and parser caches can contain machine-specific paths.
+graphify-out/.graphify_*
+graphify-out/cache/
 
