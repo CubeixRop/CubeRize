@@ -171,8 +171,8 @@ class WorkflowManager:
                     run = self.load_run(run_id)
                     if run is None or run.state == StageState.STOPPED or cancelled.is_set():
                         return
-                    self._set_stage(run_id, index, StageState.FAILED, error=str(exc)[:1000])
                     self._finish_video(run_id, "failed")
+                    self._set_stage(run_id, index, StageState.FAILED, error=str(exc)[:1000])
                     return
 
                 run = self.load_run(run_id)
@@ -188,8 +188,8 @@ class WorkflowManager:
 
             run = self.load_run(run_id)
             if run is not None and run.state != StageState.STOPPED and not cancelled.is_set():
-                self._set_run_state(run_id, StageState.COMPLETE)
                 self._finish_video(run_id, "ready")
+                self._set_run_state(run_id, StageState.COMPLETE)
         finally:
             # Keep the event for paused runs; clear only terminal ones.
             run = self.load_run(run_id)

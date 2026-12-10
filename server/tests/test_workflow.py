@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -146,6 +147,37 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(video["scenes"][0]["narration"], "A paper map opens.")
         self.assertEqual(self.client.get(video["output_url"]).status_code, 200)
         self.assertEqual(self.client.get(video["thumbnail_url"]).status_code, 200)
+
+    def test_completed_run_is_published_after_video_is_ready(self) -> None:
+        workflow = main._workflow
+        self.assertIsNotNone(workflow)
+        ready_to_finalize = threading.Event()
+        allow_finalize = threading.Event()
+        original_finish = workflow._finish_video
+
+        def delay_finalize(run_id: str, status: str) -> None:
+            if status == "ready":
+                ready_to_finalize.set()
+                if not allow_finalize.wait(4):
+                    raise TimeoutError("Final video status was not released")
+            original_finish(run_id, status)
+
+        with patch.object(workflow, "_finish_video", side_effect=delay_finalize):
+            run = self.new_run("hands_off")
+            try:
+                self.assertTrue(ready_to_finalize.wait(2))
+                pending = self.client.get(f"/api/runs/{run['id']}").json()
+                video = self.client.get("/api/videos").json()[0]
+                self.assertNotEqual(pending["state"], "complete")
+                self.assertEqual(video["status"], "building")
+            finally:
+                allow_finalize.set()
+
+            finished = self.wait_run(run["id"], "complete")
+            video = self.client.get("/api/videos").json()[0]
+            self.assertEqual(finished["state"], "complete")
+            self.assertEqual(video["status"], "ready")
+            self.assertIsNotNone(video["output_url"])
 
     def test_every_stage_review_stop_and_approval(self) -> None:
         run = self.new_run("each_stage")
