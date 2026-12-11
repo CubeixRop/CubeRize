@@ -1,0 +1,35 @@
+.composer-style-picker { position: relative; margin-top: 12px; }
+.style-picker-trigger { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 62px; padding: 9px 12px; border: 1px solid #3c5d46; border-radius: 6px; background: #16241b; color: #dcebe1; text-align: left; }
+.style-picker-trigger:hover, .style-picker-trigger.picker-open { border-color: #79b58b; background: #1a2c21; }
+.picker-selected-art { display: grid; place-items: center; flex: none; width: 40px; height: 40px; overflow: hidden; border: 1px solid #6d8b65; border-radius: 4px; background: radial-gradient(circle at 70% 25%, #b4c78d, transparent 45%), linear-gradient(145deg, #56754c, #162d24); color: #e3efce; font-size: 22px; font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+.picker-selected-copy { min-width: 0; }
+.picker-selected-copy b { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+.picker-selected-copy small { display: block; margin-top: 4px; color: #8eaa96; font-size: 8px; }
+.picker-change-label { margin-left: auto; color: #a4cdb0; font-size: 8px; white-space: nowrap; }
+.picker-chevron { margin-top: -5px; color: #9ab5a2; font-size: 17px; }
+.style-gallery-popover { position: absolute; z-index: 5; top: calc(100% + 7px); left: 0; width: 100%; min-width: 260px; padding: 14px; border: 1px solid #43634d; border-radius: 8px; background: #121c16; box-shadow: 0 20px 60px #0009, 0 0 0 1px #8edda00b; }
+.style-gallery-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.style-gallery-heading b { color: #dce9df; font-size: 11px; }
+.style-gallery-heading button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 3px; padding: 0; background: transparent; color: #9cb2a2; font-size: 19px; }
+.style-gallery-heading button:hover { background: #263b2c; color: #e0f3e6; }
+.style-gallery-search { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #344a3b; border-radius: 5px; background: #0c130f; color: #849c8c; }
+.style-gallery-search input { min-width: 0; width: 100%; border: 0; outline: none; background: transparent; color: #dcebe1; font-size: 10px; }
+.style-gallery-search input::placeholder { color: #738b7c; }
+.style-gallery-search:focus-within { border-color: #70a57e; }
+.style-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; max-height: 300px; overflow-y: auto; margin-top: 12px; padding: 1px; }
+.style-gallery-option { min-width: 0; padding: 5px 5px 8px; border: 1px solid #2d4234; border-radius: 5px; background: #18251c; color: #cbded1; text-align: left; }
+.style-gallery-option:hover { border-color: #74977b; background: #203426; }
+.style-gallery-option.gallery-selected { border-color: #8ac79a; background: #233d2c; }
+.style-gallery-art { position: relative; display: grid; place-items: center; aspect-ratio: 1.5; overflow: hidden; border-radius: 3px; background: radial-gradient(circle at 65% 25%, #aec78b, transparent 45%), linear-gradient(140deg, #627b50, #143c30); }
+.style-gallery-art > span { color: #dce7c7; font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 33px; text-shadow: 0 2px 10px #0a2117; }
+.style-gallery-art > i { position: absolute; bottom: 5px; right: 5px; display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid #b8e5c2; border-radius: 50%; background: #2b5a3b; color: #e0fae5; font-size: 10px; font-style: normal; }
+.style-gallery-option > b { display: block; overflow: hidden; margin: 7px 2px 3px; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.style-gallery-option > small { display: block; margin: 0 2px; color: #8fa797; font-size: 8px; }
+.style-gallery-note { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #283b2f; color: #80988a; font-size: 8px; }
+.style-gallery-empty { margin: 18px 0; color: #9cb3a4; font-size: 10px; }
+@media (max-width: 650px) {
+  .style-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .picker-change-label { display: none; }
+  .picker-chevron { margin-left: auto; }
+  .style-gallery-popover { padding: 11px; min-width: 0; }
+}

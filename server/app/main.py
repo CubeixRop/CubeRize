@@ -5,23 +5,28 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TypeVar
 
-from fastapi import FastAPI, Header, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Header, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .schemas import (
+    AgentConnection,
+    AgentModelChoice,
     AgentHandoff,
     ExportRequest,
     HandoffAccepted,
     ReplaceStyleSkill,
     Routine,
     RoutineCreate,
+    RunGuidanceInput,
     SceneUpdate,
     Skill,
     SkillCreate,
@@ -36,11 +41,16 @@ from .schemas import (
     WorkflowRun,
     WorkflowStart,
 )
+from .routine_scheduler import DueRoutine, RoutineScheduler
+from .analysis import AnalysisAsset, VideoAnalysis
+from .analysis_api import create_analysis_router
 from .workflow import STAGES, WorkflowManager
 
 T = TypeVar("T")
-MEDIA_ROOT = Path(__file__).resolve().parents[1] / "media"
+MEDIA_ROOT = Path(os.environ.get("CUBERIZE_MEDIA_ROOT", Path(__file__).resolve().parents[1] / "media"))
 _workflow: WorkflowManager | None = None
+_routine_scheduler: RoutineScheduler | None = None
+_routine_lock = threading.RLock()
 
 
 def _now() -> datetime:
@@ -202,13 +212,19 @@ def _capabilities() -> dict[str, Any]:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global _workflow
+    global _workflow, _routine_scheduler
     _initialize()
     _recover_interrupted()
     _workflow = WorkflowManager(_get_run, _get_video, _save, _save, MEDIA_ROOT)
+    _routine_scheduler = RoutineScheduler(
+        lambda: _all("routine", Routine), _run_scheduled_routine
+    )
+    _routine_scheduler.start()
     try:
         yield
     finally:
+        _routine_scheduler.close()
+        _routine_scheduler = None
         _workflow.close(wait=False)
         _workflow = None
 
@@ -219,6 +235,17 @@ app = FastAPI(
     description="Local single-user video production app. Bind the server to loopback only.",
     lifespan=lifespan,
 )
+app.include_router(create_analysis_router(MEDIA_ROOT, _save, _get, _all, _actor))
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
+    """Validation diagnostics must never echo request bodies containing secrets."""
+    details = [
+        {"loc": [str(part) for part in item.get("loc", ())], "msg": item.get("msg", "Invalid request"), "type": item.get("type", "value_error")}
+        for item in error.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": details})
 
 
 class FavoriteRecord:
@@ -242,6 +269,75 @@ def _get_video(video_id: str) -> Video | None:
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {"status": "ok", "mode": "local", "capabilities": _capabilities()}
+
+
+@app.post("/api/agent/connection-test")
+def test_agent_connection() -> dict[str, Any]:
+    """Check the configured endpoint without returning model text or credentials."""
+    from dataclasses import replace
+    from .agents import AgentProviderError, ChatCompletionClient, active_config
+
+    config = active_config()
+    if not config.configured:
+        raise HTTPException(status_code=409, detail="Configure an AI endpoint and model before testing the connection.")
+    try:
+        ChatCompletionClient(replace(config, timeout_seconds=min(config.timeout_seconds, 15))).complete(
+            "This is a connection check. Reply with OK only.", "OK", max_tokens=8,
+        )
+    except AgentProviderError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from None
+    return {"connected": True, "model": config.model, "message": "The model endpoint responded successfully."}
+
+
+@app.get("/api/agent/models")
+def list_agent_models() -> dict[str, Any]:
+    from .agents import AgentProviderError, ChatCompletionClient, active_config
+
+    try:
+        return {"models": ChatCompletionClient().models(), "selected": active_config().model}
+    except AgentProviderError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from None
+
+
+@app.put("/api/agent/model")
+def select_agent_model(body: AgentModelChoice) -> dict[str, Any]:
+    from dataclasses import replace
+    from .agents import AgentProviderError, ChatCompletionClient, active_config, provider_status, set_session_config
+
+    if any(run.state in {StageState.QUEUED, StageState.RUNNING, StageState.WAITING_REVIEW} for run in _all("run", WorkflowRun)):
+        raise HTTPException(status_code=409, detail="Finish or stop active workflows before changing models.")
+    config = replace(active_config(), model=body.model.strip())
+    if not config.configured:
+        raise HTTPException(status_code=409, detail="Connect an AI provider first.")
+    try:
+        ChatCompletionClient(replace(config, timeout_seconds=min(config.timeout_seconds, 15))).complete(
+            "This is a connection check. Reply with OK only.", "OK", max_tokens=8,
+        )
+    except AgentProviderError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from None
+    set_session_config(config)
+    return provider_status()
+
+
+@app.post("/api/agent/connection")
+def connect_agent(body: AgentConnection) -> dict[str, Any]:
+    """Verify a local session connection before making it available to new runs."""
+    from .agents import AgentProviderError, ChatCompletionClient, ProviderConfig, provider_status, set_session_config
+
+    if any(run.state in {"queued", "running", "waiting_review"} for run in _all("run", WorkflowRun)):
+        raise HTTPException(status_code=409, detail="Finish or stop the active workflow before changing its AI connection.")
+    config = ProviderConfig(body.base_url.strip().rstrip("/"), body.model.strip(), body.api_key.get_secret_value(), 90)
+    if not config.configured:
+        raise HTTPException(status_code=422, detail="Use HTTPS for remote providers, or HTTP only for a local loopback model. Enter a base URL without credentials, query parameters, or fragments, and a model name.")
+    try:
+        from dataclasses import replace
+        ChatCompletionClient(replace(config, timeout_seconds=15)).complete(
+            "This is a connection check. Reply with OK only.", "OK", max_tokens=8,
+        )
+    except AgentProviderError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from None
+    set_session_config(config)
+    return {"connected": True, "model": config.model, "message": "Connected for this app session.", "provider": provider_status()}
 
 
 @app.get("/api/bootstrap")
@@ -339,6 +435,7 @@ def replace_style_skill(style_id: str, body: ReplaceStyleSkill, x_actor_id: str 
 def create_routine(body: RoutineCreate, x_actor_id: str | None = Header(default=None)) -> Routine:
     actor = _actor(x_actor_id)
     _visible_style(body.style_id, actor)
+    _validate_routine_setup(body)
     now = _now()
     routine = Routine(id=_id(), owner_id=actor, created_at=now, updated_at=now, **body.model_dump(mode="json"))
     _save("routine", routine)
@@ -349,6 +446,32 @@ def create_routine(body: RoutineCreate, x_actor_id: str | None = Header(default=
 def list_routines(x_actor_id: str | None = Header(default=None)) -> list[Routine]:
     actor = _actor(x_actor_id)
     return [routine for routine in _all("routine", Routine) if routine.owner_id == actor]
+
+
+def _validate_routine_setup(body: RoutineCreate) -> None:
+    if body.schedule.enabled and str(body.schedule.source) != "idea_list":
+        raise HTTPException(status_code=422, detail="Only the saved idea list is available as a routine source")
+    if body.schedule.enabled and not any(idea.strip() for idea in body.ideas):
+        raise HTTPException(status_code=422, detail="Add at least one idea before enabling this schedule")
+
+
+@app.put("/api/routines/{routine_id}", response_model=Routine)
+def update_routine(routine_id: str, body: RoutineCreate, x_actor_id: str | None = Header(default=None)) -> Routine:
+    actor = _actor(x_actor_id)
+    existing = _get("routine", routine_id, Routine)
+    if existing is None or existing.owner_id != actor:
+        raise HTTPException(status_code=404, detail="Routine not found")
+    _visible_style(body.style_id, actor)
+    _validate_routine_setup(body)
+    ideas = [idea.strip() for idea in body.ideas if idea.strip()]
+    previous_ideas = [idea.strip() for idea in existing.ideas if idea.strip()]
+    updates = body.model_dump(mode="json")
+    updates["ideas"] = ideas
+    updates["idea_cursor"] = 0 if ideas != previous_ideas else min(existing.idea_cursor, len(ideas))
+    updates["last_scheduled_on"] = existing.last_scheduled_on if body.schedule == existing.schedule else None
+    updated = Routine.model_validate({**existing.model_dump(mode="python"), **updates, "updated_at": _now()})
+    _save("routine", updated)
+    return updated
 
 
 def _validate_routine(routine_id: str | None, actor: str) -> Routine | None:
@@ -409,6 +532,7 @@ def _start_workflow(body: WorkflowStart, actor: str) -> WorkflowRun:
         duration_seconds=body.duration_seconds,
         state=StageState.QUEUED,
         stages=[StageRecord(id=name) for name in STAGES],
+        spaces_snapshot=routine.spaces if routine else [],
         video_id=video_id, created_at=now, updated_at=now,
     )
     video = Video(
@@ -420,6 +544,7 @@ def _start_workflow(body: WorkflowStart, actor: str) -> WorkflowRun:
         skill_instructions_snapshot=skill.instructions,
         duration_seconds=body.duration_seconds,
         status="building", created_at=now,
+        channel=routine.channel if routine else "Main channel",
     )
     _save("run", run)
     _save("video", video)
@@ -441,22 +566,89 @@ def start_run(body: WorkflowStart, x_actor_id: str | None = Header(default=None)
 @app.post("/api/routines/{routine_id}/run", response_model=WorkflowRun, status_code=status.HTTP_202_ACCEPTED)
 def run_routine(
     routine_id: str,
-    duration_seconds: float = 30,
+    duration_seconds: float | None = None,
     x_actor_id: str | None = Header(default=None),
 ) -> WorkflowRun:
     actor = _actor(x_actor_id)
     routine = _validate_routine(routine_id, actor)
     assert routine is not None
-    body = WorkflowStart(
-        title=routine.name,
-        prompt=routine.prompt or f"Create a video for routine: {routine.name}",
-        style_id=routine.style_id,
-        video_format=routine.video_format,
-        review_mode=routine.review_mode,
-        duration_seconds=duration_seconds,
-        routine_id=routine.id,
-    )
-    return _start_workflow(body, actor)
+    with _routine_lock:
+        current = _get("routine", routine.id, Routine) or routine
+        ideas = [idea.strip() for idea in current.ideas if idea.strip()]
+        cursor = current.idea_cursor
+        if ideas and cursor >= len(ideas):
+            raise HTTPException(status_code=409, detail="This routine has no saved ideas left. Add more ideas to continue.")
+        prompt = ideas[cursor] if ideas else current.prompt.strip()
+        if not prompt:
+            raise HTTPException(status_code=409, detail="Add a saved idea before running this routine.")
+        body = WorkflowStart(
+            title=current.name,
+            prompt=prompt,
+            style_id=current.style_id,
+            video_format=current.video_format,
+            review_mode=current.review_mode,
+            duration_seconds=duration_seconds or current.duration_seconds,
+            routine_id=current.id,
+        )
+        run = _start_workflow(body, actor)
+        _save("routine", current.model_copy(update={
+            "idea_cursor": cursor + (1 if ideas else 0),
+            "last_run_at": _now(),
+            "scheduler_error": None,
+            "updated_at": _now(),
+        }))
+        return run
+
+
+def _run_scheduled_routine(routine: Routine, due: DueRoutine) -> None:
+    """Queue one scheduled batch, or one catch-up video, from the finite idea list."""
+    with _routine_lock:
+        current = _get("routine", routine.id, Routine)
+        if current is None or current.owner_id != routine.owner_id:
+            return
+        if current.last_scheduled_on and current.last_scheduled_on >= due.scheduled_on.isoformat():
+            return
+        update_at = _now()
+        idea_list = [idea.strip() for idea in current.ideas if idea.strip()]
+        cursor = current.idea_cursor
+        remaining = max(0, len(idea_list) - cursor)
+        count = min(due.count, remaining)
+        if not count:
+            _save("routine", current.model_copy(update={
+                "last_scheduled_on": due.scheduled_on.isoformat(),
+                "scheduler_error": "No saved ideas remain. Add more ideas to resume the schedule.",
+                "updated_at": update_at,
+            }))
+            return
+        # Persist the scheduled date before queueing. This prevents duplicate catch-ups
+        # if the process restarts while a batch is being submitted.
+        claimed = current.model_copy(update={
+            "last_scheduled_on": due.scheduled_on.isoformat(),
+            "idea_cursor": cursor + count,
+            "last_run_at": update_at,
+            "scheduler_error": None,
+            "updated_at": update_at,
+        })
+        _save("routine", claimed)
+        for idea in idea_list[cursor:cursor + count]:
+            body = WorkflowStart(
+                title=current.name,
+                prompt=idea,
+                style_id=current.style_id,
+                video_format=current.video_format,
+                review_mode=current.review_mode,
+                duration_seconds=current.duration_seconds,
+                routine_id=current.id,
+            )
+            try:
+                _start_workflow(body, current.owner_id)
+            except HTTPException as error:
+                latest = _get("routine", current.id, Routine) or claimed
+                _save("routine", latest.model_copy(update={
+                    "scheduler_error": str(error.detail),
+                    "updated_at": _now(),
+                }))
+                break
 
 
 @app.get("/api/runs", response_model=list[WorkflowRun])
@@ -473,6 +665,20 @@ def get_run(run_id: str, x_actor_id: str | None = Header(default=None)) -> Workf
     return run
 
 
+@app.post("/api/runs/{run_id}/guidance", response_model=WorkflowRun)
+def guide_run(run_id: str, body: RunGuidanceInput, x_actor_id: str | None = Header(default=None)) -> WorkflowRun:
+    get_run(run_id, x_actor_id)
+    if _workflow is None:
+        raise HTTPException(status_code=503, detail="Workflow worker is not ready")
+    from .agents import active_config
+    if not active_config().configured:
+        raise HTTPException(status_code=409, detail="Connect an AI model before sending run direction.")
+    try:
+        return _workflow.add_guidance(run_id, body.message)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
 @app.post("/api/runs/{run_id}/approve", response_model=WorkflowRun, status_code=status.HTTP_202_ACCEPTED)
 def approve_run(run_id: str, x_actor_id: str | None = Header(default=None)) -> WorkflowRun:
     run = get_run(run_id, x_actor_id)
@@ -480,13 +686,10 @@ def approve_run(run_id: str, x_actor_id: str | None = Header(default=None)) -> W
         raise HTTPException(status_code=409, detail="Workflow is not waiting for review")
     if _workflow is None:
         raise HTTPException(status_code=503, detail="Workflow worker is not ready")
-    queued = run.model_copy(update={"state": StageState.QUEUED, "updated_at": _now()})
-    _save("run", queued)
     try:
-        _workflow.submit(run_id)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return queued
+        return _workflow.approve(run_id)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
 @app.post("/api/runs/{run_id}/stop", response_model=WorkflowRun)
@@ -615,10 +818,25 @@ def request_export(body: ExportRequest, x_actor_id: str | None = Header(default=
     video = _owned_video(body.video_id, _actor(x_actor_id))
     if video.status != "ready":
         raise HTTPException(status_code=409, detail="Video is not ready to export")
-    path = MEDIA_ROOT / video.id / "video.mp4"
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Rendered file not found")
-    return {"download_url": f"/api/videos/{video.id}/file", "filename": f"{video.title[:80]}.mp4"}
+    from urllib.parse import quote
+    from .exports import create_export
+    try:
+        export_id, path = create_export(video, body.options, MEDIA_ROOT)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Rendered file not found") from None
+    except (RuntimeError, TimeoutError, OSError):
+        raise HTTPException(status_code=503, detail="The export could not finish. Check FFmpeg and available disk space, then retry.") from None
+    return {"download_url": f"/api/videos/{video.id}/exports/{export_id}/{quote(path.name)}", "filename": path.name}
+
+
+@app.get("/api/videos/{video_id}/exports/{export_id}/{filename}")
+def get_export_file(video_id: str, export_id: str, filename: str, x_actor_id: str | None = Header(default=None)) -> FileResponse:
+    video = _owned_video(video_id, _actor(x_actor_id))
+    root = (MEDIA_ROOT / video.id / "exports").resolve()
+    path = (root / export_id / filename).resolve()
+    if not path.is_relative_to(root) or not path.is_file() or path.suffix not in {".zip", ".mp4"}:
+        raise HTTPException(status_code=404, detail="Export not found")
+    return FileResponse(path, filename=path.name, media_type="application/zip" if path.suffix == ".zip" else "video/mp4")
 
 
 # The Vite dev server remains the best edit/refresh loop. After `npm run build`,

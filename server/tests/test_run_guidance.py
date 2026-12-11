@@ -1,0 +1,106 @@
+"""Tests for persistent, next-stage-only user direction."""
+
+from __future__ import annotations
+
+import json
+import threading
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from app.schemas import RoutineSpace, RunGuidanceMessage, StageRecord, StageState, Video, WorkflowRun
+from app.workflow import WorkflowManager
+
+
+def fixture_run(state: StageState = StageState.RUNNING) -> WorkflowRun:
+    now = datetime.now(timezone.utc)
+    stages = [StageRecord(id=name) for name in ("script", "storyboard", "visuals", "audio", "assembly", "qa")]
+    stages[0] = StageRecord(id="script", state=StageState.RUNNING)
+    return WorkflowRun(
+        id="run-1", owner_id="local-user", title="Paper map", video_format="short",
+        style_id="style-1", style_version_snapshot=1, skill_id_snapshot="skill-1",
+        skill_version_snapshot=1, prompt="A paper map opens.", review_mode="key_stages",
+        duration_seconds=8, state=state, stages=stages, video_id="video-1",
+        created_at=now, updated_at=now,
+    )
+
+
+def fixture_video() -> Video:
+    return Video(
+        id="video-1", owner_id="local-user", title="Paper map", style_id="style-1",
+        video_format="short", skill_id_snapshot="skill-1", skill_version_snapshot=1,
+        skill_instructions_snapshot="Use a paper object.", prompt="A paper map opens.",
+        scenes=[], created_at=datetime.now(timezone.utc),
+    )
+
+
+class RunGuidanceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.run = fixture_run()
+        self.video = fixture_video()
+        self.saved: list[WorkflowRun] = []
+        self.manager = WorkflowManager(
+            lambda _id: self.run,
+            lambda _id: self.video if _id == "video-1" else None,
+            lambda _kind, value: self.saved.append(value),
+            lambda *_args: None,
+            Path("."),
+            max_workers=1,
+        )
+
+    def tearDown(self) -> None:
+        self.manager.close(wait=True)
+
+    def test_guidance_targets_next_unstarted_model_stage_and_is_persisted(self) -> None:
+        added = self.manager.add_guidance("run-1", "Keep the script unchanged; use close-up map details in the storyboard.")
+        self.assertEqual(added.guidance[0].applies_from_stage, "storyboard")
+        self.assertEqual(self.saved[-1].guidance[0].id, added.guidance[0].id)
+        self.assertEqual(self.run.stages[0].state, StageState.RUNNING)
+
+    def test_guidance_rejects_when_no_model_stage_remains_or_run_is_terminal(self) -> None:
+        self.run.stages[1] = self.run.stages[1].model_copy(update={"state": StageState.RUNNING})
+        self.run.stages[2] = self.run.stages[2].model_copy(update={"state": StageState.COMPLETE})
+        for index in range(3, len(self.run.stages)):
+            stage = self.run.stages[index]
+            self.run.stages[index] = stage.model_copy(update={"state": StageState.COMPLETE})
+        with self.assertRaisesRegex(ValueError, "already started"):
+            self.manager.add_guidance("run-1", "Change the picture.")
+        self.run.state = StageState.COMPLETE
+        with self.assertRaisesRegex(ValueError, "has ended"):
+            self.manager.add_guidance("run-1", "Change the picture.")
+
+    def test_future_model_stage_receives_guidance_and_space_instructions(self) -> None:
+        now = datetime.now(timezone.utc)
+        message = RunGuidanceMessage(
+            id="direction-1", message="Use a close view of the folded map.",
+            created_at=now, applies_from_stage="storyboard",
+        )
+        self.run.guidance = [message]
+        self.run.spaces_snapshot = [RoutineSpace(
+            id="desk", name="Desk stories", agent_instructions={"storyboard": "Include a visible paper edge."},
+        )]
+        self.run.stages[0] = StageRecord(id="script", state=StageState.COMPLETE, result={"narration": "A map unfolds."})
+        video = fixture_video()
+        client_instance = SimpleNamespace(config=SimpleNamespace(configured=True))
+        calls: list[tuple[str, str, int]] = []
+
+        def complete(system: str, user: str, *, max_tokens: int) -> str:
+            calls.append((system, user, max_tokens))
+            return json.dumps({"scenes": [{"narration": "A map unfolds.", "visual": "A paper map opens.", "duration_seconds": 8}]})
+
+        client_instance.complete = complete
+        with patch("app.workflow.ChatCompletionClient", return_value=client_instance):
+            result, _artifacts = self.manager._run_stage("storyboard", "run-1", threading.Event())
+
+        prompt_payload = json.loads(calls[0][1])
+        self.assertEqual(prompt_payload["additional_user_guidance"], [message.message])
+        self.assertEqual(prompt_payload["space_instructions"], [{"space": "Desk stories", "instructions": "Include a visible paper edge."}])
+        self.assertEqual(result["guidance_ids"], [message.id])
+        self.assertEqual(result["scenes"][0]["narration"], "A map unfolds.")
+        self.assertEqual(self.run.stages[0].result["narration"], "A map unfolds.")
+
+
+if __name__ == "__main__":
+    unittest.main()

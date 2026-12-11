@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,6 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import main  # noqa: E402
 from app import media  # noqa: E402
+from app.routine_scheduler import DueRoutine  # noqa: E402
 
 
 def _fake_render(scenes: list[dict], output_dir: Path, video_format: str, cancelled) -> dict:
@@ -213,6 +215,70 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(second["skill_id_snapshot"], skill_b["id"])
         self.wait_run(second["id"], "complete")
         self.assertEqual(prior_video["skill_id_snapshot"], old_skill["id"])
+
+    def test_routine_schedule_persists_ideas_and_updates_cursor_safely(self) -> None:
+        style, _ = self.seed_refs()
+        schedule = {"enabled": True, "days": [0, 2, 4], "local_time": "09:30", "per_day": 2, "source": "idea_list", "timezone": "Asia/Riyadh"}
+        created_response = self.client.post("/api/routines", json={
+            "name": "Scheduled ideas", "style_id": style["id"], "video_format": "short",
+            "duration_seconds": 45, "ideas": ["A folded paper map", "A cube on a receipt"], "schedule": schedule,
+        })
+        self.assertEqual(created_response.status_code, 201, created_response.text)
+        routine = created_response.json()
+        self.assertEqual(routine["schedule"], schedule)
+        self.assertEqual(routine["ideas"], ["A folded paper map", "A cube on a receipt"])
+        self.assertEqual(routine["idea_cursor"], 0)
+        update = {"name": routine["name"], "style_id": style["id"], "video_format": "short", "duration_seconds": 45, "ideas": ["Replacement idea"], "schedule": schedule}
+        changed = self.client.put(f"/api/routines/{routine['id']}", json=update)
+        self.assertEqual(changed.status_code, 200, changed.text)
+        self.assertEqual(changed.json()["idea_cursor"], 0)
+        self.assertIsNone(changed.json()["last_scheduled_on"])
+
+    def test_manual_routine_runs_take_next_saved_idea_and_advance_cursor(self) -> None:
+        style, _ = self.seed_refs()
+        created = self.client.post("/api/routines", json={
+            "name": "Idea queue", "style_id": style["id"], "video_format": "short",
+            "review_mode": "hands_off", "duration_seconds": 8, "ideas": ["First idea", "Second idea"],
+        }).json()
+        first = self.client.post(f"/api/routines/{created['id']}/run").json()
+        completed = self.wait_run(first["id"], "complete")
+        self.assertEqual(completed["prompt"], "First idea")
+        self.assertEqual(completed["duration_seconds"], 8)
+        routine = self.client.get("/api/routines").json()[0]
+        self.assertEqual(routine["idea_cursor"], 1)
+        second = self.client.post(f"/api/routines/{created['id']}/run").json()
+        self.assertEqual(self.wait_run(second["id"], "complete")["prompt"], "Second idea")
+        exhausted = self.client.post(f"/api/routines/{created['id']}/run")
+        self.assertEqual(exhausted.status_code, 409)
+
+    def test_scheduled_batch_uses_only_saved_ideas_and_claims_one_date(self) -> None:
+        style, _ = self.seed_refs()
+        response = self.client.post("/api/routines", json={
+            "name": "Batch", "style_id": style["id"], "video_format": "short",
+            "duration_seconds": 22, "ideas": ["one", "two", "three"],
+            "schedule": {"enabled": True, "days": [0, 1, 2, 3, 4, 5, 6], "local_time": "09:00", "per_day": 3, "source": "idea_list", "timezone": "UTC"},
+        })
+        self.assertEqual(response.status_code, 201, response.text)
+        routine = main._get("routine", response.json()["id"], main.Routine)
+        bodies = []
+        due = DueRoutine(scheduled_on=date(2026, 12, 10), catch_up=False, count=3)
+        with patch.object(main, "_start_workflow", side_effect=lambda body, actor: bodies.append((body, actor))):
+            main._run_scheduled_routine(routine, due)
+            main._run_scheduled_routine(routine, due)
+        self.assertEqual([body.prompt for body, _ in bodies], ["one", "two", "three"])
+        stored = main._get("routine", routine.id, main.Routine)
+        self.assertEqual(stored.idea_cursor, 3)
+        self.assertEqual(stored.last_scheduled_on, "2026-12-10")
+
+    def test_schedule_rejects_unavailable_source_and_empty_idea_list(self) -> None:
+        style, _ = self.seed_refs()
+        base = {"name": "Unavailable", "style_id": style["id"], "video_format": "short"}
+        for schedule in (
+            {"enabled": True, "days": [0], "source": "recordings_folder", "timezone": "UTC"},
+            {"enabled": True, "days": [0], "source": "idea_list", "timezone": "UTC"},
+        ):
+            response = self.client.post("/api/routines", json={**base, "schedule": schedule})
+            self.assertEqual(response.status_code, 422)
 
 
 if __name__ == "__main__":

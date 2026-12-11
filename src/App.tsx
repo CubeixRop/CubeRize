@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Bootstrap, type ReviewMode as ApiReviewMode, type Scene, type Skill as ApiSkill, type Stage, type Style as ApiStyle, type Video as ApiVideo, type WorkflowRun } from './api'
 import './App.css'
+import ComposerStylePicker from './ComposerStylePicker'
+import AgentConnectionPanel from './AgentConnectionPanel'
+import ExportPanel from './ExportPanel'
+import RoutineSetup from './RoutineSetup'
+import RoutineWorkspace from './RoutineWorkspace'
+import AnalysePage from './AnalysePage'
+import RunGuidance from './RunGuidance'
+import './ModelChooser.css'
+import type { RoutineSpace as ApiRoutineSpace } from './api'
+import { scheduleSummary, type RoutineSchedule, type RoutineSetupValues } from './routineTypes'
 
 type Screen = 'make' | 'references' | 'analyse' | 'agents' | 'videos' | 'styles' | 'routines' | 'editor'
 type Format = 'Short' | 'Long'
@@ -8,9 +18,9 @@ type ReviewMode = 'Every step' | 'Key checkpoints' | 'Hands-off'
 type VideoStatus = 'Building' | 'Ready' | 'Stopped' | 'Failed' | 'Waiting review'
 type Skill = { id: string; name: string; body: string; description: string }
 type Style = { id: string; name: string; skillId: string | null; visibility: 'Private' | 'Everyone'; owner: string; favorite: boolean; builtIn?: boolean; needsDefinition: boolean }
-type Routine = { id: string; name: string; styleId: string; format: Format; review: ReviewMode; channel: string; prompt: string }
-type Video = { id: string; title: string; styleName: string; skillSnapshot: string; format: Format; status: VideoStatus; channel: string; prompt: string; created: string; runId: string; duration: number; outputUrl: string | null; thumbnailUrl: string | null; scenes: Scene[] }
-type AgentProviderStatus = { configured?: boolean; mode?: string; model?: string | null; setup_hint?: string }
+type Routine = { id: string; name: string; styleId: string; format: Format; review: ReviewMode; channel: string; prompt: string; durationSeconds: number; ideas: string[]; schedule: RoutineSchedule; spaces: ApiRoutineSpace[]; scheduleError?: string | null; nextIdeaIndex?: number; lastRunAt?: string | null }
+type Video = { id: string; title: string; styleName: string; skillSnapshot: string; format: Format; status: VideoStatus; channel: string; prompt: string; created: string; runId: string; routineId?: string | null; duration: number; outputUrl: string | null; thumbnailUrl: string | null; scenes: Scene[] }
+type AgentProviderStatus = { configured?: boolean; mode?: string; model?: string | null; setup_hint?: string; source?: string }
 type AgentDefinition = { id: string; name: string; summary: string; input: string; output: string; handoff: string; usesModel: boolean }
 
 const reviewToApi: Record<ReviewMode, ApiReviewMode> = { 'Every step': 'each_stage', 'Key checkpoints': 'key_stages', 'Hands-off': 'hands_off' }
@@ -19,7 +29,7 @@ const formatFromApi = (value: 'short' | 'long'): Format => value === 'short' ? '
 const statusFromApi = (value: ApiVideo['status']): VideoStatus => ({ building: 'Building', ready: 'Ready', stopped: 'Stopped', failed: 'Failed', waiting_review: 'Waiting review' })[value] as VideoStatus
 const mapSkill = (skill: ApiSkill): Skill => ({ id: skill.id, name: skill.name, body: skill.instructions, description: skill.description })
 const mapStyle = (style: ApiStyle): Style => ({ id: style.id, name: style.name, skillId: style.skill_id, visibility: style.visibility === 'everyone' ? 'Everyone' : 'Private', owner: style.owner_id === 'local-user' ? 'You' : style.owner_id, favorite: style.favorite, builtIn: style.needs_definition, needsDefinition: style.needs_definition })
-const mapVideo = (video: ApiVideo): Video => ({ id: video.id, title: video.title, styleName: video.style_name_snapshot, skillSnapshot: video.skill_instructions_snapshot, format: formatFromApi(video.video_format), status: statusFromApi(video.status), channel: video.channel, prompt: video.prompt, created: new Date(video.created_at).toLocaleString(), runId: video.run_id, duration: video.duration_seconds, outputUrl: video.output_url, thumbnailUrl: video.thumbnail_url, scenes: video.scenes ?? [] })
+const mapVideo = (video: ApiVideo): Video => ({ id: video.id, title: video.title, styleName: video.style_name_snapshot, skillSnapshot: video.skill_instructions_snapshot, format: formatFromApi(video.video_format), status: statusFromApi(video.status), channel: video.channel, prompt: video.prompt, created: new Date(video.created_at).toLocaleString(), runId: video.run_id, routineId: video.routine_id, duration: video.duration_seconds, outputUrl: video.output_url, thumbnailUrl: video.thumbnail_url, scenes: video.scenes ?? [] })
 const mapRun = (run: WorkflowRun) => run
 const providerFromCapabilities = (capabilities?: Bootstrap['capabilities']): AgentProviderStatus => {
   const provider = capabilities?.agent_provider
@@ -69,7 +79,8 @@ function App() {
   const [selectedRun, setSelectedRun] = useState<WorkflowRun | null>(null)
   const [selectedStageId, setSelectedStageId] = useState('')
   const [toast, setToast] = useState('')
-  const [modal, setModal] = useState<'new-style' | 'update-style' | 'new-routine' | 'export' | null>(null)
+  const [modal, setModal] = useState<'new-style' | 'update-style' | 'new-routine' | 'export' | 'settings' | null>(null)
+  const [selectedRoutineId, setSelectedRoutineId] = useState('')
   const [activeStyleId, setActiveStyleId] = useState('')
   const [format, setFormat] = useState<Format>('Short')
   const [review, setReview] = useState<ReviewMode>('Key checkpoints')
@@ -83,12 +94,14 @@ function App() {
   const [channelFilter, setChannelFilter] = useState('All channels')
   const [styleFilter, setStyleFilter] = useState('All styles')
   const [editorVideoId, setEditorVideoId] = useState('')
+  const [fineTuneVideoId, setFineTuneVideoId] = useState('')
   const [sceneDraftsByVideo, setSceneDraftsByVideo] = useState<Record<string, Scene[]>>({})
   const [agentPanel, setAgentPanel] = useState(true)
+  const [stylePrefill, setStylePrefill] = useState<{ name: string; instructions: string } | null>(null)
 
   const skills = useMemo<Skill[]>(() => catalog?.skills.map(mapSkill) ?? [], [catalog])
   const styles = useMemo<Style[]>(() => catalog?.styles.map(mapStyle) ?? [], [catalog])
-  const routines = useMemo<Routine[]>(() => catalog?.routines.map(routine => ({ id: routine.id, name: routine.name, styleId: routine.style_id, format: formatFromApi(routine.video_format), review: reviewFromApi[routine.review_mode], channel: 'Main channel', prompt: routine.prompt })) ?? [], [catalog])
+  const routines = useMemo<Routine[]>(() => catalog?.routines.map(routine => ({ id: routine.id, name: routine.name, styleId: routine.style_id, format: formatFromApi(routine.video_format), review: reviewFromApi[routine.review_mode], channel: routine.channel, prompt: routine.prompt, durationSeconds: routine.duration_seconds, ideas: routine.ideas, schedule: routine.schedule, spaces: routine.spaces ?? [], scheduleError: routine.scheduler_error, nextIdeaIndex: routine.idea_cursor, lastRunAt: routine.last_run_at })) ?? [], [catalog])
   const videos = useMemo<Video[]>(() => catalog?.videos.map(mapVideo) ?? [], [catalog])
   const agentProvider = providerFromCapabilities(catalog?.capabilities)
   const refresh = useCallback(async (initial = false) => {
@@ -114,10 +127,12 @@ function App() {
     return () => window.clearTimeout(request)
   }, [refresh])
   useEffect(() => {
-    if (!runs.some(run => run.state === 'queued' || run.state === 'running' || run.state === 'waiting_review')) return
-    const timer = window.setInterval(() => { void refresh() }, 1250)
+    const activeRun = runs.some(run => run.state === 'queued' || run.state === 'running' || run.state === 'waiting_review')
+    const scheduled = routines.some(routine => routine.schedule.enabled)
+    if (!activeRun && !scheduled) return
+    const timer = window.setInterval(() => { void refresh() }, activeRun ? 1250 : 5000)
     return () => window.clearInterval(timer)
-  }, [runs, refresh])
+  }, [runs, routines, refresh])
   const activeStyle = styles.find(item => item.id === activeStyleId) ?? styles[0]
   const activeSkill = activeStyle?.skillId ? skills.find(skill => skill.id === activeStyle.skillId) : undefined
   const filteredStyles = useMemo(() => styles.filter(item => item.name.toLowerCase().includes(styleQuery.toLowerCase()) && (!onlyFavorites || item.favorite)), [styles, styleQuery, onlyFavorites])
@@ -169,6 +184,7 @@ function App() {
     try {
       const skill = await api.createSkill({ name: skillName, instructions: body, description: '' })
       const style = await api.createStyle({ name, skill_id: skill.id, visibility: form.get('visibility') === 'Everyone' ? 'everyone' : 'private' })
+      setStylePrefill(null)
       setActiveStyleId(style.id)
       setModal(null)
       await refresh()
@@ -195,18 +211,18 @@ function App() {
     finally { setBusy(false) }
   }
 
-  async function createRoutine(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const name = String(form.get('name') ?? '').trim()
-    const styleId = String(form.get('style') ?? '')
-    if (!name || !styleId) return
-    const style = styles.find(item => item.id === styleId)
+  async function saveRoutine(values: RoutineSetupValues) {
+    const editingRoutine = routines.find(routine => routine.id === selectedRoutineId)
+    const style = styles.find(item => item.id === values.style_id)
     if (!style || style.needsDefinition) { notify('Choose a style with a saved skill.'); return }
     setBusy(true)
     try {
-      await api.createRoutine({ name, style_id: styleId, video_format: form.get('format') === 'Long' ? 'long' : 'short', prompt: String(form.get('prompt') ?? ''), review_mode: reviewToApi[(form.get('review') as ReviewMode) || 'Key checkpoints'] })
-      setModal(null); await refresh(); notify('Routine saved.')
+      const payload = values
+      const saved = editingRoutine ? await api.updateRoutine(editingRoutine.id, payload) : await api.createRoutine(payload)
+      setSelectedRoutineId(saved.id)
+      setModal(null)
+      await refresh()
+      notify(editingRoutine ? 'Routine updated. Its idea queue was refreshed.' : 'Routine saved.')
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not save this routine.') }
     finally { setBusy(false) }
   }
@@ -219,6 +235,7 @@ function App() {
   }
   function openUpdate(style: Style) { setSelectedStyleId(style.id); setModal('update-style') }
   const editorVideo = videos.find(video => video.id === editorVideoId)
+  const isFineTuning = editorVideo?.status === 'Ready' && fineTuneVideoId === editorVideo.id
   const sceneDrafts = editorVideo ? sceneDraftsByVideo[editorVideo.id] ?? editorVideo.scenes : []
   function updateSceneDrafts(update: Scene[] | ((current: Scene[]) => Scene[])) {
     if (!editorVideo) return
@@ -229,12 +246,13 @@ function App() {
     })
   }
   const editorRun = editorVideo ? runs.find(run => run.id === editorVideo.runId) : selectedRun
+  const canGuideRun = Boolean(editorRun && ['queued', 'running', 'waiting_review'].includes(editorRun.state) && editorRun.stages.some(stage => ['script', 'storyboard', 'visuals'].includes(stage.id) && stage.state === 'queued'))
 
   async function openRoutine(routine: Routine) {
     const style = styles.find(item => item.id === routine.styleId)
     if (!style || style.needsDefinition) { notify('This routine’s style needs a saved skill before it can run.'); return }
     try {
-      const run = await api.createRun({ title: routine.name, prompt: routine.prompt, style_id: routine.styleId, video_format: routine.format.toLowerCase() as 'short' | 'long', review_mode: reviewToApi[routine.review], duration_seconds: routine.format === 'Short' ? 30 : 180, routine_id: routine.id })
+      const run = await api.runRoutine(routine.id)
       setRuns(current => [run, ...current.filter(item => item.id !== run.id)])
       setSelectedRun(run); setEditorVideoId(run.video_id); setScreen('editor'); void refresh()
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not start routine.') }
@@ -245,21 +263,39 @@ function App() {
     catch (error) { notify(error instanceof Error ? error.message : 'Could not continue the workflow.') }
   }
 
+  async function makeRoutinePrompt(routineId: string, idea: string) {
+    const routine = routines.find(item => item.id === routineId)
+    if (!routine || !idea.trim()) return
+    try {
+      const run = await api.createRun({ title: idea.trim().slice(0, 54), prompt: idea.trim(), style_id: routine.styleId, video_format: routine.format.toLowerCase() as 'short' | 'long', review_mode: reviewToApi[routine.review], duration_seconds: routine.durationSeconds, routine_id: routine.id })
+      setRuns(current => [run, ...current.filter(item => item.id !== run.id)])
+      setSelectedRun(run)
+      setEditorVideoId(run.video_id)
+      setScreen('editor')
+      void refresh()
+    } catch (error) { notify(error instanceof Error ? error.message : 'Could not start this video.') }
+  }
+
   async function saveScenes() {
     if (!editorVideo) return
     try { await api.updateScenes(editorVideo.id, sceneDrafts); await refresh(); notify('Scene plan saved.') }
     catch (error) { notify(error instanceof Error ? error.message : 'Could not save the scene plan.') }
   }
 
-  async function rebuildVideo() {
-    if (!editorVideo) return
-    try { const run = await api.rebuildVideo(editorVideo.id); setRuns(current => [run, ...current.filter(item => item.id !== run.id)]); setSelectedRun(run); void refresh(); notify('Video rebuild started.') }
+  async function rebuildVideo(saveDrafts = false) {
+    if (!editorVideo || busy) return
+    setBusy(true)
+    try {
+      if (saveDrafts) await api.updateScenes(editorVideo.id, sceneDrafts)
+      const run = await api.rebuildVideo(editorVideo.id)
+      setRuns(current => [run, ...current.filter(item => item.id !== run.id)])
+      setSelectedRun(run)
+      setFineTuneVideoId('')
+      void refresh()
+      notify('Video rebuild started.')
+    }
     catch (error) { notify(error instanceof Error ? error.message : 'Could not rebuild the video.') }
-  }
-
-  async function exportVideo(videoId: string) {
-    try { const result = await api.exportVideo(videoId); window.location.assign(result.download_url) }
-    catch (error) { notify(error instanceof Error ? error.message : 'Could not export this video.') }
+    finally { setBusy(false) }
   }
 
   return (
@@ -275,25 +311,26 @@ function App() {
           <NavButton active={screen === 'routines'} icon="repeat" label="Routines" onClick={() => setScreen('routines')} />
         </nav>
         <div className="sidebar-spacer"/>
-        <div className="sidebar-tip"><span className="tip-icon"><Icon name="spark" size={15}/></span><b>Build at your pace</b><p>Pick the checkpoints that match how you like to work.</p><button onClick={() => { setScreen('make'); document.getElementById('review-modes')?.scrollIntoView({ behavior: 'smooth' }) }}>Explore run modes <Icon name="chevron" size={14}/></button></div>
-        <button className="nav-button muted-nav" onClick={() => notify('Settings are a prototype surface.')}><Icon name="settings"/><span>Settings</span></button>
+        <div className="sidebar-tip"><span className="tip-icon"><Icon name="spark" size={15}/></span><b>Build at your pace</b><p>Pick the checkpoints that match how you like to work.</p><button onClick={() => { setScreen('make'); window.setTimeout(() => document.getElementById('review-modes')?.scrollIntoView({ behavior: 'smooth' }), 0) }}>Explore run modes <Icon name="chevron" size={14}/></button></div>
+        <button className="nav-button muted-nav" onClick={() => setModal('settings')}><Icon name="settings"/><span>AI connection</span></button>
         <div className="user-card"><div className="user-avatar">C</div><div className="workspace-text"><b>Local user</b><small>Private workspace</small></div><Icon name="more"/></div>
       </aside>
 
       <main className="main-area">
-        <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14}/><b>{screenLabel(screen)}</b></div><div className="topbar-right"><span className="local-badge"><i/> Local video engine</span><button className="icon-button" title="Search" onClick={() => { setScreen('videos'); document.getElementById('video-search-input')?.focus() }}><Icon name="search"/></button><div className="user-avatar small-avatar">C</div></div></header>
+        <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14}/><b>{screenLabel(screen)}</b></div><div className="topbar-right"><ModelChooser provider={agentProvider} onManage={() => setModal('settings')} onChanged={() => void refresh()}/><button className="icon-button" title="Search" onClick={() => { setScreen('videos'); window.setTimeout(() => document.getElementById('video-search-input')?.focus(), 0) }}><Icon name="search"/></button><div className="user-avatar small-avatar">C</div></div></header>
         <div className="page-content">
           {loadError && <div className="api-alert" role="alert"><span>{loadError}</span><button className="quiet-button" onClick={() => { setLoading(true); void refresh(true) }}>Retry connection</button></div>}
           {loading && <div className="empty-state"><span className="tiny-spinner"/><h3>Connecting to CubeRize</h3><p>Loading styles, routines, and videos from this device.</p></div>}
           {!loading && !catalog && <div className="empty-state"><h3>CubeRize server is offline</h3><p>Start the local server, then retry the connection.</p><button className="primary-button" onClick={() => { setLoading(true); void refresh(true) }}>Retry</button></div>}
           {!loading && catalog && <>
           {(screen === 'make' || screen === 'references' || screen === 'analyse') && <>
-            <div className="page-heading"><div><span className="eyebrow">YOUR VIDEO WORKSPACE</span><h1>What video do you want to make?</h1><p>Turn a prompt into a video, one step at a time.</p></div><button className="quiet-button" onClick={() => setModal('new-routine')}><Icon name="repeat" size={16}/> Set up a routine</button></div>
+            <div className="page-heading"><div><span className="eyebrow">YOUR VIDEO WORKSPACE</span><h1>What video do you want to make?</h1><p>Turn a prompt into a video, one step at a time.</p></div><button className="quiet-button" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}><Icon name="repeat" size={16}/> Set up a routine</button></div>
+            <ProductionFlow current="create" onCreate={() => setScreen('make')}/>
             <div className="mode-tabs" role="tablist" aria-label="Creation mode"><ModeTab selected={screen === 'make'} icon="spark" label="Make" onClick={() => setScreen('make')}/><ModeTab selected={screen === 'references'} icon="book" label="References" onClick={() => setScreen('references')}/><ModeTab selected={screen === 'analyse'} icon="search" label="Analyse" onClick={() => setScreen('analyse')}/><span className="mode-note">Choose a workflow</span></div>
             {screen === 'make' && <div className="create-layout"><div className="create-column"><form onSubmit={startProduction}>
               <section className="panel prompt-panel"><div className="panel-head"><div><span className="step-index">01</span><h2>Write the narration or script</h2></div><span className="optional-label">Required</span></div><textarea className="prompt-input" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Write the narration you want in the video..." rows={4} required maxLength={12000}/><div className="prompt-bottom"><span><Icon name="spark" size={15}/> The local renderer visualizes the supplied words</span><span>{prompt.length}/12000</span></div>
               <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">02</span><h2>Choose a video format</h2></div></div><div className="format-options"><FormatCard value="Short" current={format} icon="▶" title="Short-form" detail="Vertical · quick story" onClick={() => setFormat('Short')}/><FormatCard value="Long" current={format} icon="▱" title="Long-form" detail="Widescreen · full story" onClick={() => setFormat('Long')}/></div>
-              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">03</span><h2>Pick a style</h2></div><button type="button" className="text-link" onClick={() => setScreen('styles')}>Browse all <Icon name="chevron" size={14}/></button></div><div className="style-select-row">{styles.slice(0, 3).map(style => <button type="button" key={style.id} className={`style-choice ${activeStyleId === style.id ? 'selected' : ''}`} onClick={() => setActiveStyleId(style.id)}><span className={`style-tile-art art-${style.id.slice(-4)}`}><span>{style.name.slice(0, 1)}</span></span><span className="style-choice-copy"><b>{style.name}</b><small>{style.needsDefinition ? 'Add a saved skill' : 'Saved skill'}</small></span>{activeStyleId === style.id && <span className="choice-check"><Icon name="check" size={13}/></span>}</button>)}</div>
+              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">03</span><h2>Pick a style</h2></div></div><ComposerStylePicker styles={styles} selectedId={activeStyleId} onSelect={setActiveStyleId}/>
               <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">04</span><h2>Set target duration</h2></div></div><label className="field-label duration-field">Seconds<input type="number" min={8} max={format === 'Short' ? 180 : 1800} value={duration} onChange={e => setDuration(Math.max(8, Math.min(Number(e.target.value), format === 'Short' ? 180 : 1800)))}/><small>{format === 'Short' ? '8–180 seconds' : '8–1,800 seconds'}</small></label>
               <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">05</span><h2>Choose review checkpoints</h2></div></div><ReviewChoices value={review} onChange={setReview}/>
               <button className="more-options" type="button" onClick={() => setScreen('references')}><Icon name="plus" size={16}/><span>References <small>Reference video processing is not connected</small></span><Icon name="chevron" size={15}/></button>
@@ -304,16 +341,16 @@ function App() {
               <AgentPreview agents={agentRoles} provider={agentProvider} onOpen={() => setScreen('agents')}/>
               <div className="rail-card routine-rail"><div className="rail-card-head"><h3>Your routines</h3><button className="text-link" onClick={() => setScreen('routines')}>View all</button></div>{routines.slice(0, 2).map(routine => <RoutineMini key={routine.id} routine={routine} styles={styles} onClick={() => setScreen('routines')}/>)}</div>
             </div></div>}
-            {screen === 'references' && <ReferencePage onBack={() => setScreen('make')}/>}
-            {screen === 'analyse' && <AnalysePage/>}
+
+            {(screen === 'analyse' || screen === 'references') && <AnalysePage onAttach={(blueprint, title) => { setStylePrefill({ name: title.slice(0, 120), instructions: blueprint }); setModal('new-style') }}/>}
           </>}
           </>}
 
-          {screen === 'styles' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">STYLE LIBRARY</span><h1>Make it yours.</h1><p>Save skills as reusable styles for videos and routines.</p></div><button className="primary-button" onClick={() => setModal('new-style')}><Icon name="plus" size={17}/> Save a skill as style</button></div><div className="library-toolbar"><label className="search-field"><Icon name="search" size={17}/><input value={styleQuery} onChange={e => setStyleQuery(e.target.value)} placeholder="Search styles"/></label><button className={`filter-button ${onlyFavorites ? 'filter-active' : ''}`} onClick={() => setOnlyFavorites(!onlyFavorites)}><Icon name="star" size={15}/> Favorites</button><span className="result-count">{filteredStyles.length} styles</span></div><div className="style-grid">{filteredStyles.map(style => <StyleCard key={style.id} style={style} skill={skills.find(item => item.id === style.skillId)} onFavorite={() => toggleFavorite(style.id)} onUpdate={() => openUpdate(style)} onUse={() => { setActiveStyleId(style.id); setScreen('make') }}/>)}</div><div className="library-footnote"><Icon name="book" size={16}/><span>Public styles are available to everyone on this shared instance. Private styles are limited to this local workspace until accounts are configured.</span></div></section>}
+          {screen === 'styles' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">STYLE LIBRARY</span><h1>Make it yours.</h1><p>Save skills as reusable styles for videos and routines.</p></div><button className="primary-button" onClick={() => { setStylePrefill(null); setModal('new-style') }}><Icon name="plus" size={17}/> Save a skill as style</button></div><div className="library-toolbar"><label className="search-field"><Icon name="search" size={17}/><input value={styleQuery} onChange={e => setStyleQuery(e.target.value)} placeholder="Search styles"/></label><button className={`filter-button ${onlyFavorites ? 'filter-active' : ''}`} onClick={() => setOnlyFavorites(!onlyFavorites)}><Icon name="star" size={15}/> Favorites</button><span className="result-count">{filteredStyles.length} styles</span></div><div className="style-grid">{filteredStyles.map(style => <StyleCard key={style.id} style={style} skill={skills.find(item => item.id === style.skillId)} onFavorite={() => toggleFavorite(style.id)} onUpdate={() => openUpdate(style)} onUse={() => { setActiveStyleId(style.id); setScreen('make') }}/>)}</div><div className="library-footnote"><Icon name="book" size={16}/><span>Public styles are available to everyone on this shared instance. Private styles are limited to this local workspace until accounts are configured.</span></div></section>}
 
-          {screen === 'videos' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">VIDEO LIBRARY</span><h1>Your videos.</h1><p>See what’s in progress and open a video to fine-tune it.</p></div><button className="primary-button" onClick={() => setScreen('make')}><Icon name="plus" size={17}/> New video</button></div><div className="library-toolbar video-toolbar"><div className="segmented">{(['All', 'Building', 'Done'] as const).map(tab => <button key={tab} className={videoTab === tab ? 'active-segment' : ''} onClick={() => setVideoTab(tab)}>{tab}{tab === 'Building' && <span className="tab-count">{videos.filter(v => v.status === 'Building' || v.status === 'Waiting review').length}</span>}</button>)}</div><label className="search-field" id="video-search"><Icon name="search" size={17}/><input id="video-search-input" value={videoSearch} onChange={e => setVideoSearch(e.target.value)} placeholder="Search videos"/></label><select className="select-filter" value={channelFilter} onChange={e => setChannelFilter(e.target.value)}><option>All channels</option>{Array.from(new Set(videos.map(v => v.channel))).map(c => <option key={c}>{c}</option>)}</select><select className="select-filter" value={styleFilter} onChange={e => setStyleFilter(e.target.value)}><option>All styles</option>{Array.from(new Set(videos.map(v => v.styleName))).map(s => <option key={s}>{s}</option>)}</select></div><div className="video-grid">{filteredVideos.map((video, index) => <VideoCard key={video.id} video={video} index={index} onOpen={() => { setEditorVideoId(video.id); setSelectedRun(runs.find(run => run.id === video.runId) ?? null); setScreen('editor') }} onStop={() => stopProduction(video.id)} onExport={() => { setEditorVideoId(video.id); void exportVideo(video.id) }}/>)}</div>{!filteredVideos.length && <EmptyState title="No videos match these filters" detail="Try a different filter or start a new video." action="Create a video" onClick={() => setScreen('make')}/>}</section>}
+          {screen === 'videos' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">VIDEO LIBRARY</span><h1>Your videos.</h1><p>See what’s in progress and open a video to fine-tune it.</p></div><button className="primary-button" onClick={() => setScreen('make')}><Icon name="plus" size={17}/> New video</button></div><div className="library-toolbar video-toolbar"><div className="segmented">{(['All', 'Building', 'Done'] as const).map(tab => <button key={tab} className={videoTab === tab ? 'active-segment' : ''} onClick={() => setVideoTab(tab)}>{tab}{tab === 'Building' && <span className="tab-count">{videos.filter(v => v.status === 'Building' || v.status === 'Waiting review').length}</span>}</button>)}</div><label className="search-field" id="video-search"><Icon name="search" size={17}/><input id="video-search-input" value={videoSearch} onChange={e => setVideoSearch(e.target.value)} placeholder="Search videos"/></label><select className="select-filter" value={channelFilter} onChange={e => setChannelFilter(e.target.value)}><option>All channels</option>{Array.from(new Set(videos.map(v => v.channel))).map(c => <option key={c}>{c}</option>)}</select><select className="select-filter" value={styleFilter} onChange={e => setStyleFilter(e.target.value)}><option>All styles</option>{Array.from(new Set(videos.map(v => v.styleName))).map(s => <option key={s}>{s}</option>)}</select></div><div className="video-grid">{filteredVideos.map((video, index) => <VideoCard key={video.id} video={video} index={index} onOpen={() => { setEditorVideoId(video.id); setFineTuneVideoId(''); setSelectedRun(runs.find(run => run.id === video.runId) ?? null); setScreen('editor') }} onFineTune={() => { setEditorVideoId(video.id); setFineTuneVideoId(video.id); setSelectedRun(runs.find(run => run.id === video.runId) ?? null); setScreen('editor') }} onStop={() => stopProduction(video.id)} onExport={() => { setEditorVideoId(video.id); setModal('export') }}/>)}</div>{!filteredVideos.length && <EmptyState title="No videos match these filters" detail="Try a different filter or start a new video." action="Create a video" onClick={() => setScreen('make')}/>}</section>}
 
-          {screen === 'routines' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">RUN IT ON ITS OWN</span><h1>Routines.</h1><p>Reusable setups keep a style, format and review mode together.</p></div><button className="primary-button" onClick={() => setModal('new-routine')}><Icon name="plus" size={17}/> Set up routine</button></div><div className="routine-grid">{routines.map(routine => <RoutineCard key={routine.id} routine={routine} style={styles.find(s => s.id === routine.styleId)} onOpen={() => { setActiveStyleId(routine.styleId); setFormat(routine.format); setReview(routine.review); setScreen('make') }} onRun={() => void openRoutine(routine)}/>)}</div><div className="library-footnote"><Icon name="spark" size={16}/><span>Updating a style’s skill changes future runs for routines linked to that style. Existing videos stay unchanged.</span></div></section>}
+          {screen === 'routines' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">RUN IT ON ITS OWN</span><h1>Routines.</h1><p>Plan an idea queue, style and local schedule; follow each routine’s videos in one workspace.</p></div><button className="primary-button" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}><Icon name="plus" size={17}/> Set up a routine</button></div>{routines.length === 0 ? <EmptyState title="No routines yet" detail="Create a routine from an idea list, saved style and schedule." action="Set up a routine" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}/> : selectedRoutineId && routines.some(routine => routine.id === selectedRoutineId) ? <RoutineWorkspace routine={routines.find(routine => routine.id === selectedRoutineId)!} routines={routines} styleName={styles.find(style => style.id === routines.find(routine => routine.id === selectedRoutineId)?.styleId)?.name} videos={videos} onSelectRoutine={setSelectedRoutineId} onEdit={() => setModal('new-routine')} onRun={() => { const routine = routines.find(item => item.id === selectedRoutineId); if (routine) void openRoutine(routine) }} onRunPrompt={idea => void makeRoutinePrompt(selectedRoutineId, idea)} onVideo={videoId => { setEditorVideoId(videoId); const video = videos.find(item => item.id === videoId); setSelectedRun(runs.find(run => run.id === video?.runId) ?? null); setScreen('editor') }}/> : <><div className="routine-grid">{routines.map(routine => <RoutineCard key={routine.id} routine={routine} style={styles.find(style => style.id === routine.styleId)} onOpen={() => setSelectedRoutineId(routine.id)} onRun={() => void openRoutine(routine)}/>)}</div><div className="library-footnote"><Icon name="spark" size={16}/><span>Updating a style’s skill changes future routine videos. Existing videos keep their saved skill snapshot. A finite idea list stops when every idea has been used.</span></div></>}</section>}
 
           {screen === 'agents' && <AgentSetupPage capabilities={catalog?.capabilities ?? {}} provider={agentProvider} run={runs.find(run => ['queued', 'running', 'waiting_review'].includes(run.state)) ?? selectedRun} onBack={() => setScreen('make')}/>}
 
@@ -321,39 +358,91 @@ function App() {
             <div className="editor-heading">
               <button className="back-link" onClick={() => setScreen('videos')}>‹ &nbsp;Back to videos</button>
               <div className="editor-title-line"><div><span className="eyebrow">{editorVideo.format.toUpperCase()} VIDEO · {editorVideo.status.toUpperCase()}</span><h1>{editorVideo.title}</h1><p>Style: {editorVideo.styleName} <span className="bullet-sep">·</span> Skill snapshot saved with this video</p></div>
-                <div className="editor-actions">{['Building', 'Waiting review'].includes(editorVideo.status) && <button className="quiet-button stop-button" onClick={() => void stopProduction(editorVideo.id)}><Icon name="pause" size={15}/> Stop</button>}{editorVideo.status === 'Ready' && <button className="primary-button" onClick={() => void exportVideo(editorVideo.id)}><Icon name="upload" size={15}/> Download MP4</button>}{['Stopped', 'Failed'].includes(editorVideo.status) && <button className="primary-button" onClick={() => void rebuildVideo()}><Icon name="repeat" size={15}/> Rebuild</button>}</div>
+                <div className="editor-actions">{['Building', 'Waiting review'].includes(editorVideo.status) && <button className="quiet-button stop-button" onClick={() => void stopProduction(editorVideo.id)}><Icon name="pause" size={15}/> Stop</button>}{editorVideo.status === 'Ready' && <button className="primary-button" onClick={() => setModal('export')}><Icon name="upload" size={15}/> Export video</button>}{['Stopped', 'Failed'].includes(editorVideo.status) && <button className="primary-button" onClick={() => void rebuildVideo()}><Icon name="repeat" size={15}/> Rebuild</button>}</div>
               </div>
             </div>
+            <ProductionFlow current={editorVideo.status === 'Ready' ? 'done' : 'run'} onCreate={() => setScreen('make')} onRun={() => { setAgentPanel(true); document.getElementById('workflow-stages')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} onDone={editorVideo.status === 'Ready' ? () => setModal('export') : undefined}/>
+            {editorVideo.status === 'Ready' && !isFineTuning && <div className="video-done-panel"><span className="done-mark"><Icon name="check" size={19}/></span><div><span className="eyebrow">VIDEO COMPLETE</span><h2>Your video is ready.</h2><p>Watch the preview, fine-tune the scenes, or continue to export.</p></div><button className="quiet-button" onClick={() => setFineTuneVideoId(editorVideo.id)}><Icon name="edit" size={15}/> Fine-tune editor</button><button className="primary-button" onClick={() => setModal('export')}>Export video <Icon name="chevron" size={15}/></button></div>}
             <div className="editor-workspace">
               <div className="preview-workspace">
                 <div className={`preview-player ${editorVideo.format === 'Short' ? 'portrait-player' : 'landscape-player'}`}>
                   {editorVideo.outputUrl ? <video className="rendered-video" controls playsInline poster={editorVideo.thumbnailUrl ?? undefined} src={editorVideo.outputUrl}>Your browser does not support embedded video.</video> : <div className="player-art"><div className="player-glow"/><span className="player-object">{editorVideo.format === 'Short' ? '◈' : '◧'}</span><span className="player-label">{editorVideo.status === 'Building' ? 'Rendering your video…' : editorVideo.status === 'Waiting review' ? 'Waiting for your approval' : editorVideo.status === 'Failed' ? 'Video rendering failed' : editorVideo.status === 'Stopped' ? 'Workflow stopped' : 'Video preview unavailable'}</span></div>}
                   {!editorVideo.outputUrl && <><div className="player-controls"><span>0:00</span><div className="scrub"><i/></div><span>{editorVideo.duration}s</span></div></>}
                 </div>
-                <div className="process-tabs"><button className="active-process">Script & scenes</button><span className="process-ready"><i/> {editorRun?.state.replace('_', ' ') ?? editorVideo.status}</span></div>
+                {(editorVideo.status !== 'Ready' || isFineTuning) && <div className="process-tabs"><button className="active-process">{isFineTuning ? 'Fine-tune scenes' : 'Script & scenes'}</button>{isFineTuning ? <button className="text-link playback-back" onClick={() => setFineTuneVideoId('')}>Back to playback <Icon name="chevron" size={13}/></button> : <span className="process-ready"><i/> {editorRun?.state.replace('_', ' ') ?? editorVideo.status}</span>}</div>}
                 {editorRun?.state === 'waiting_review' && <div className="approval-panel"><b>Review checkpoint</b><p>Review the current stage output in the agent panel, then continue the workflow.</p><button className="primary-button" onClick={() => void approveRun(editorRun.id)}>Approve and continue <Icon name="chevron" size={14}/></button></div>}
                 {editorRun?.error && <div className="api-alert" role="alert">{editorRun.error}</div>}
-                <div className="script-card"><div className="script-card-head"><div><b>Editable scene plan</b><small>The narration is your supplied text, divided into render scenes.</small></div><button className="text-link" onClick={() => void saveScenes()} disabled={!sceneDrafts.length || ['Building', 'Waiting review'].includes(editorVideo.status)}>Save changes</button></div>
+                {(editorVideo.status !== 'Ready' || isFineTuning) && <div className="script-card" id="scene-plan"><div className="script-card-head"><div><b>Editable scene plan</b><small>The narration is your supplied text, divided into render scenes.</small></div><button className="text-link" onClick={() => void saveScenes()} disabled={!sceneDrafts.length || ['Building', 'Waiting review'].includes(editorVideo.status)}>Save changes</button></div>
                   {sceneDrafts.length ? sceneDrafts.map((scene, index) => <div className="scene-editor" key={scene.id}><div className="scene-row"><span>{String(index + 1).padStart(2, '0')}</span><div><b>Scene {index + 1}</b><small>{scene.duration_seconds.toFixed(1)} seconds</small></div><span className="scene-state">{editorRun?.stages.find(stage => stage.id === 'storyboard')?.state ?? 'queued'}</span></div><label className="field-label">Narration<textarea rows={2} disabled={['Building', 'Waiting review'].includes(editorVideo.status)} value={sceneDrafts[index]?.narration ?? ''} onChange={event => updateSceneDrafts(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, narration: event.target.value } : item))}/></label><label className="field-label">Visual description<textarea rows={2} disabled={['Building', 'Waiting review'].includes(editorVideo.status)} value={sceneDrafts[index]?.visual ?? ''} onChange={event => updateSceneDrafts(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, visual: event.target.value } : item))}/></label></div>) : <p>{editorVideo.status === 'Building' ? 'The script and storyboard stages are preparing scenes…' : editorVideo.prompt}</p>}
-                </div>
+                  {isFineTuning && <div className="scene-apply-actions"><p>Apply your edits to render a new preview.</p><button className="primary-button" disabled={busy || !sceneDrafts.length} onClick={() => void rebuildVideo(true)}><Icon name="repeat" size={14}/>{busy ? 'Starting…' : 'Apply edits & rebuild'}</button></div>}
+                </div>}
               </div>
               <aside className="editor-side">
-                <div className="rail-card"><div className="rail-card-head"><h3>Workflow stages</h3><button className="dots-button" onClick={() => setAgentPanel(!agentPanel)}><Icon name="more"/></button></div>{agentPanel && <AgentProgress stages={editorRun?.stages ?? []} selected={selectedStageId} onSelect={stage => setSelectedStageId(stage.id)} />}{selectedStageId && <StageDetail stage={editorRun?.stages.find(stage => stage.id === selectedStageId)}/>}</div>
+                <div className="rail-card" id="workflow-stages"><div className="rail-card-head"><h3>Workflow stages</h3><button className="dots-button" onClick={() => setAgentPanel(!agentPanel)}><Icon name="more"/></button></div>{agentPanel && <AgentProgress stages={editorRun?.stages ?? []} selected={selectedStageId} onSelect={stage => setSelectedStageId(stage.id)} />}{selectedStageId && <StageDetail stage={editorRun?.stages.find(stage => stage.id === selectedStageId)}/>}</div>
                 <div className="rail-card snapshot-card"><h3>Style snapshot</h3><b>{editorVideo.styleName}</b><p>{editorVideo.skillSnapshot}</p><span className="immutable-tag"><Icon name="check" size={13}/> Saved with this video</span></div>
               </aside>
             </div>
+            {editorRun && <RunGuidance runId={editorRun.id} messages={editorRun.guidance ?? []} canSend={canGuideRun} modelConnected={agentProvider.configured === true} onSaved={() => void refresh()}/>}
           </section>}
         </div>
       </main>
       {toast && <div className="toast"><span className="toast-check"><Icon name="check" size={15}/></span>{toast}</div>}
-      {modal === 'new-style' && <Modal title="Save a skill as a style" subtitle="A saved skill will appear in the style picker." onClose={() => setModal(null)}><form className="modal-form" onSubmit={saveNewStyle}><label>Style name<input name="name" required placeholder="Give this style a name"/></label><label>Skill name<input name="skillName" required placeholder="Name the skill"/></label><label>Skill instructions<textarea name="body" required rows={4} placeholder="Write the skill instructions..."/></label><label>Visibility<select name="visibility"><option>Private</option><option>Everyone</option></select></label><p className="form-hint">Everyone makes this style available on this shared installation. The creator alone can replace its skill.</p><div className="modal-actions"><button type="button" className="quiet-button" onClick={() => setModal(null)}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save style'}</button></div></form></Modal>}
+      {modal === 'settings' && <Modal title="AI agent connection" subtitle="Connect the model used by your video agents." onClose={() => setModal(null)}><AgentConnectionPanel provider={agentProvider} onChanged={() => refresh()}/></Modal>}
+      {modal === 'new-style' && <Modal title="Save a skill as a style" subtitle="A saved skill will appear in the style picker." onClose={() => setModal(null)}><form className="modal-form" onSubmit={saveNewStyle}><label>Style name<input name="name" required maxLength={120} defaultValue={stylePrefill?.name ?? ''} placeholder="Give this style a name"/></label><label>Skill name<input name="skillName" required maxLength={120} defaultValue={stylePrefill?.name ?? ''} placeholder="Name the skill"/></label><label>Skill instructions<textarea name="body" required maxLength={40000} rows={4} defaultValue={stylePrefill?.instructions ?? ''} placeholder="Write the skill instructions..."/></label><label>Visibility<select name="visibility"><option>Private</option><option>Everyone</option></select></label><p className="form-hint">Everyone makes this style available on this shared installation. The creator alone can replace its skill.</p><div className="modal-actions"><button type="button" className="quiet-button" onClick={() => setModal(null)}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save style'}</button></div></form></Modal>}
       {modal === 'update-style' && <Modal title="Update saved style" subtitle="Choose another saved skill to replace its current skill." onClose={() => setModal(null)}><form className="modal-form" onSubmit={updateStyle}><div className="replacement-summary"><span className="style-icon-square"><Icon name="layers"/></span><div><small>Updating</small><b>{styles.find(item => item.id === selectedStyleId)?.name}</b></div></div><label>Replace with<select name="replacement" required defaultValue=""><option value="" disabled>Choose another saved skill</option>{skills.filter(skill => skill.id !== styles.find(item => item.id === selectedStyleId)?.skillId).map(skill => <option value={skill.id} key={skill.id}>{skill.name}</option>)}</select></label><div className="impact-note"><Icon name="repeat" size={16}/><p><b>Routines use the replacement on future runs.</b><br/>Existing videos keep their skill snapshots.</p></div><div className="modal-actions"><button type="button" className="quiet-button" onClick={() => setModal(null)}>Cancel</button><button className="primary-button" type="submit" disabled={busy || !skills.some(skill => skill.id !== styles.find(item => item.id === selectedStyleId)?.skillId)}>{busy ? 'Updating…' : 'Replace skill'}</button></div></form></Modal>}
-      {modal === 'new-routine' && <Modal title="Set up a routine" subtitle="Choose a style and how this routine should run." onClose={() => setModal(null)}><form className="modal-form" onSubmit={createRoutine}><label>Routine name<input name="name" required placeholder="e.g. Weekly story"/></label><label>Style<select name="style" defaultValue={activeStyleId}>{styles.map(style => <option key={style.id} value={style.id} disabled={style.needsDefinition}>{style.name}{style.needsDefinition ? ' · skill required' : ''}</option>)}</select></label><label>Video format<select name="format" defaultValue={format}><option>Short</option><option>Long</option></select></label><label>Script or narration<textarea name="prompt" rows={3} placeholder="Text used on each routine run"/></label><label>Review mode<select name="review" defaultValue={review}><option>Every step</option><option>Key checkpoints</option><option>Hands-off</option></select></label><div className="modal-actions"><button type="button" className="quiet-button" onClick={() => setModal(null)}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save routine'}</button></div></form></Modal>}
-      {modal === 'export' && <Modal title="Export video" subtitle="Download the rendered MP4 file." onClose={() => setModal(null)}><div className="modal-form"><div className="export-file"><span className="export-icon"><Icon name="film"/></span><div><b>{editorVideo?.title ?? 'Video'}</b><small>{editorVideo?.format} format · H.264 MP4</small></div></div><div className="export-notice">This local renderer currently exports MP4 only.</div><div className="modal-actions"><button className="quiet-button" onClick={() => setModal(null)}>Close</button><button className="primary-button" disabled={!editorVideo || editorVideo.status !== 'Ready'} onClick={() => editorVideo && void exportVideo(editorVideo.id)}><Icon name="upload" size={15}/> Download MP4</button></div></div></Modal>}
+      {modal === 'new-routine' && <Modal title={routines.some(routine => routine.id === selectedRoutineId) ? 'Edit routine' : 'Set up a routine'} subtitle="Choose a saved style, add ideas, then set the days and local time." onClose={() => setModal(null)}><RoutineSetup styles={styles} initial={routines.find(routine => routine.id === selectedRoutineId) ? { name: routines.find(routine => routine.id === selectedRoutineId)!.name, style_id: routines.find(routine => routine.id === selectedRoutineId)!.styleId, video_format: routines.find(routine => routine.id === selectedRoutineId)!.format.toLowerCase() as 'short' | 'long', duration_seconds: routines.find(routine => routine.id === selectedRoutineId)!.durationSeconds, prompt: routines.find(routine => routine.id === selectedRoutineId)!.prompt, review_mode: reviewToApi[routines.find(routine => routine.id === selectedRoutineId)!.review], ideas: routines.find(routine => routine.id === selectedRoutineId)!.ideas, schedule: routines.find(routine => routine.id === selectedRoutineId)!.schedule, channel: routines.find(routine => routine.id === selectedRoutineId)!.channel, spaces: routines.find(routine => routine.id === selectedRoutineId)!.spaces } : { style_id: activeStyleId, video_format: format.toLowerCase() as 'short' | 'long', review_mode: reviewToApi[review] }} busy={busy} onSave={saveRoutine} onCancel={() => setModal(null)}/></Modal>}
+      {modal === 'export' && editorVideo && <Modal title="Export video" subtitle="Choose a format and the files to include." onClose={() => setModal(null)}><ExportPanel video={editorVideo} onClose={() => setModal(null)}/></Modal>}
     </div>
   )
 }
 
+function ModelChooser({ provider, onManage, onChanged }: { provider: AgentProviderStatus; onManage: () => void; onChanged: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [choices, setChoices] = useState<string[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    try { const data = JSON.parse(localStorage.getItem('cuberize.favoriteModels') ?? '[]'); return Array.isArray(data) ? data.filter((item): item is string => typeof item === 'string') : [] }
+    catch { return [] }
+  })
+  const visible = useMemo(() => choices.filter(name => name.toLowerCase().includes(query.toLowerCase())).sort((a, b) => Number(favorites.includes(b)) - Number(favorites.includes(a)) || a.localeCompare(b)), [choices, query, favorites])
+  async function show() {
+    if (!provider.configured) { onManage(); return }
+    setOpen(value => !value)
+    if (choices.length || loading) return
+    setLoading(true); setError('')
+    try { setChoices((await api.listAgentModels()).models) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load provider models.') }
+    finally { setLoading(false) }
+  }
+  async function choose(model: string) {
+    if (model === provider.model) { setOpen(false); return }
+    setLoading(true); setError('')
+    try { await api.selectAgentModel(model); setOpen(false); onChanged() }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not select this model.') }
+    finally { setLoading(false) }
+  }
+  function toggleFavorite(model: string) {
+    const next = favorites.includes(model) ? favorites.filter(item => item !== model) : [...favorites, model]
+    setFavorites(next)
+    try { localStorage.setItem('cuberize.favoriteModels', JSON.stringify(next)) } catch { /* Favorites remain available for this session. */ }
+  }
+  return <div className="model-chooser">
+    <button className="local-badge" onClick={() => void show()} aria-expanded={open} title={provider.configured ? 'Choose an AI model' : 'Connect an AI model'}><i/> {provider.configured ? provider.model ?? 'Choose model' : 'AI agent offline'}</button>
+    {open && <section className="model-popover" aria-label="Choose AI model"><header><b>Choose a model</b><button type="button" className="model-close" onClick={() => setOpen(false)} aria-label="Close">×</button></header><label className="model-search"><Icon name="search" size={14}/><input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search models"/></label><div className="model-list">{loading && !choices.length ? <p>Loading provider models…</p> : visible.length ? visible.map(model => <div className="model-option" key={model}><button type="button" className="model-name" onClick={() => void choose(model)} disabled={loading}><span>{model}</span><small>{model === provider.model ? 'Current model' : 'Select and verify'}</small></button><button type="button" className={`model-favorite ${favorites.includes(model) ? 'is-favorite' : ''}`} onClick={() => toggleFavorite(model)} aria-label={`${favorites.includes(model) ? 'Unfavorite' : 'Favorite'} ${model}`}>★</button></div>) : <p>{error || 'No matching models from this provider.'}</p>}</div>{error && choices.length > 0 && <p className="model-error" role="alert">{error}</p>}<p className="model-capability-note">Reasoning level and build-speed options depend on provider-specific features and are not available in the shared adapter.</p><button type="button" className="model-manage" onClick={() => { setOpen(false); onManage() }}>Manage agent connection →</button></section>}
+  </div>
+}
+
+function ProductionFlow({ current, onCreate, onRun, onDone }: { current: 'create' | 'run' | 'done'; onCreate: () => void; onRun?: () => void; onDone?: () => void }) {
+  const steps = [
+    { id: 'create', label: 'Create', detail: 'Brief, style & format', icon: 'edit', onClick: onCreate },
+    { id: 'run', label: 'Agent run', detail: 'Produce & review', icon: 'spark', onClick: onRun },
+    { id: 'done', label: 'Done / Export', detail: 'Preview & download', icon: 'upload', onClick: onDone },
+  ]
+  const currentIndex = steps.findIndex(step => step.id === current)
+  return <nav className="production-flow" aria-label="Video production flow"><ol>{steps.map((step, index) => <li key={step.id} className={`${index === currentIndex ? 'flow-current' : ''} ${index < currentIndex ? 'flow-complete' : ''}`}><button type="button" onClick={step.onClick} disabled={!step.onClick} aria-current={step.id === current ? 'step' : undefined}><span className="flow-step-mark">{index < currentIndex ? <Icon name="check" size={14}/> : <Icon name={step.icon} size={15}/>}</span><span><b>{step.label}</b><small>{step.detail}</small></span><span className="flow-step-number">0{index + 1}</span></button>{index < steps.length - 1 && <span className="flow-connector" aria-hidden="true"><i/><Icon name="chevron" size={16}/></span>}</li>)}</ol></nav>
+}
 function screenLabel(screen: Screen) { return ({ make: 'Create video', references: 'References', analyse: 'Analyse', agents: 'Agent setup', videos: 'Videos', styles: 'Styles', routines: 'Routines', editor: 'Video editor' })[screen] }
 function NavButton({ active, icon, label, badge, onClick }: { active: boolean; icon: string; label: string; badge?: number; onClick: () => void }) { return <button className={`nav-button ${active ? 'nav-active' : ''}`} onClick={onClick}><Icon name={icon}/><span>{label}</span>{badge !== undefined && <span className="nav-badge">{badge}</span>}</button> }
 function ModeTab({ selected, icon, label, onClick }: { selected: boolean; icon: string; label: string; onClick: () => void }) { return <button role="tab" aria-selected={selected} className={`mode-tab ${selected ? 'mode-active' : ''}`} onClick={onClick}><Icon name={icon} size={16}/>{label}</button> }
@@ -388,13 +477,11 @@ function AgentSetupPage({ capabilities, provider, run, onBack }: { capabilities:
 }
 function RoutineMini({ routine, styles, onClick }: { routine: Routine; styles: Style[]; onClick: () => void }) { const style = styles.find(s => s.id === routine.styleId); return <button className="routine-mini" onClick={onClick}><span className="routine-dot"/><span><b>{routine.name}</b><small>{style?.name ?? 'Style removed'} · {routine.format}</small></span><Icon name="chevron" size={15}/></button> }
 function StyleCard({ style, skill, onFavorite, onUpdate, onUse }: { style: Style; skill?: Skill; onFavorite: () => void; onUpdate: () => void; onUse: () => void }) { return <article className="style-card"><div className={`style-card-art art-${style.id.slice(-4)}`}><button className={`favorite-button ${style.favorite ? 'favorited' : ''}`} title={style.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={onFavorite}><Icon name="star" size={16}/></button><div className="style-art-mark">{style.name.slice(0, 1)}</div><span className="art-caption">{style.needsDefinition ? 'REFERENCE' : 'SAVED SKILL'}</span></div><div className="style-card-body"><div className="style-name-row"><h3>{style.name}</h3><span className={`visibility-pill ${style.visibility === 'Everyone' ? 'public-pill' : ''}`}>{style.visibility}</span></div><p className="style-card-desc">{skill?.body ?? (style.needsDefinition ? 'No skill is attached yet. The style characteristics have not been supplied.' : 'No skill is currently attached.')}</p><div className="style-owner"><span className="owner-dot">{style.owner.slice(0, 1)}</span>{style.owner}<span className="owner-sep">·</span>{style.needsDefinition ? 'Reference name only' : 'Saved skill'}</div><div className="style-card-actions">{style.owner === 'You' && <button className="quiet-button small-quiet" onClick={onUpdate}><Icon name="edit" size={14}/> Update</button>}<button className="use-style-button" disabled={style.needsDefinition} onClick={onUse}>{style.needsDefinition ? 'Add a skill first' : 'Use style'} <Icon name="chevron" size={14}/></button></div></div></article> }
-function VideoCard({ video, index, onOpen, onStop, onExport }: { video: Video; index: number; onOpen: () => void; onStop: () => void; onExport: () => void }) { const active = video.status === 'Building' || video.status === 'Waiting review'; return <article className="video-card"><button className={`video-thumb thumb-${index % 4} ${video.format === 'Short' ? 'thumb-portrait' : ''}`} onClick={onOpen}>{video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="Video poster frame"/> : <><span className="thumb-shape shape-a"/><span className="thumb-shape shape-b"/></>}<span className="thumb-mark">{video.format === 'Short' ? '9:16' : '16:9'}</span><span className={`status-pill ${video.status === 'Ready' ? 'status-ready' : video.status === 'Stopped' || video.status === 'Failed' ? 'status-stopped' : 'status-building'}`}><i/>{video.status}</span><span className="thumb-play">▶</span></button><div className="video-card-body"><div className="video-title-row"><button className="video-title" onClick={onOpen}>{video.title}</button><button className="dots-button" disabled={!active && video.status !== 'Ready'} onClick={video.status === 'Ready' ? onExport : onStop} title={video.status === 'Ready' ? 'Download MP4' : 'Stop workflow'}><Icon name="more"/></button></div><div className="video-meta"><span>{video.styleName}</span><span>·</span><span>{video.channel}</span></div><div className="video-card-bottom"><span>{video.created}</span><button className="text-link" onClick={onOpen}>{video.status === 'Ready' ? 'Fine-tune' : 'View progress'} <Icon name="chevron" size={13}/></button></div></div></article> }
-function RoutineCard({ routine, style, onOpen, onRun }: { routine: Routine; style?: Style; onOpen: () => void; onRun: () => void }) { return <article className="routine-card"><div className="routine-card-top"><span className="routine-card-icon"><Icon name="repeat"/></span><span className="running-tag"><i/> Ready</span></div><h3>{routine.name}</h3><p>{style?.name ?? 'Style unavailable'}</p><div className="routine-chips"><span>{routine.format} form</span><span>{routine.review}</span></div><div className="routine-card-bottom"><span>{routine.channel}</span><button className="text-link" onClick={onOpen}>Open <Icon name="chevron" size={14}/></button><button className="primary-button" disabled={style?.needsDefinition} onClick={onRun}>Run now</button></div></article> }
+function VideoCard({ video, index, onOpen, onFineTune, onStop, onExport }: { video: Video; index: number; onOpen: () => void; onFineTune: () => void; onStop: () => void; onExport: () => void }) { const active = video.status === 'Building' || video.status === 'Waiting review'; return <article className="video-card"><button className={`video-thumb thumb-${index % 4} ${video.format === 'Short' ? 'thumb-portrait' : ''}`} onClick={onOpen}>{video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="Video poster frame"/> : <><span className="thumb-shape shape-a"/><span className="thumb-shape shape-b"/></>}<span className="thumb-mark">{video.format === 'Short' ? '9:16' : '16:9'}</span><span className={`status-pill ${video.status === 'Ready' ? 'status-ready' : video.status === 'Stopped' || video.status === 'Failed' ? 'status-stopped' : 'status-building'}`}><i/>{video.status}</span><span className="thumb-play">▶</span></button><div className="video-card-body"><div className="video-title-row"><button className="video-title" onClick={onOpen}>{video.title}</button><button className="dots-button" disabled={!active && video.status !== 'Ready'} onClick={video.status === 'Ready' ? onExport : onStop} title={video.status === 'Ready' ? 'Download MP4' : 'Stop workflow'}><Icon name="more"/></button></div><div className="video-meta"><span>{video.styleName}</span><span>·</span><span>{video.channel}</span></div><div className="video-card-bottom"><span>{video.created}</span><button className="text-link" onClick={video.status === 'Ready' ? onFineTune : onOpen}>{video.status === 'Ready' ? 'Fine-tune' : 'View progress'} <Icon name="chevron" size={13}/></button></div></div></article> }
+function RoutineCard({ routine, style, onOpen, onRun }: { routine: Routine; style?: Style; onOpen: () => void; onRun: () => void }) { return <article className="routine-card"><div className="routine-card-top"><span className="routine-card-icon"><Icon name="repeat"/></span><span className="running-tag"><i/> {routine.scheduleError ? 'Needs attention' : routine.schedule.enabled ? 'Scheduled' : 'Manual'}</span></div><h3>{routine.name}</h3><p>{style?.name ?? 'Style unavailable'}</p><div className="routine-chips"><span>{routine.format} form · {routine.durationSeconds}s</span><span>{routine.ideas.length} ideas</span></div><p className="routine-card-schedule">{scheduleSummary(routine.schedule)}</p>{routine.scheduleError && <p className="routine-card-error">{routine.scheduleError}</p>}<div className="routine-card-bottom"><span>{routine.channel}</span><button className="text-link" onClick={onOpen}>Open workspace <Icon name="chevron" size={14}/></button><button className="primary-button" disabled={style?.needsDefinition || (!routine.ideas.length && !routine.prompt)} onClick={onRun}>Run now</button></div></article> }
 function AgentProgress({ stages, selected, onSelect }: { stages: Stage[]; selected: string; onSelect: (stage: Stage) => void }) { return <div className="progress-agent-list">{stages.map((stage, index) => { const name = ({ script: 'Script', storyboard: 'Storyboard', visuals: 'Visuals', audio: 'Audio', assembly: 'Render', qa: 'Quality check' } as Record<string, string>)[stage.id] ?? stage.id; const completed = stage.state === 'complete'; const working = stage.state === 'running'; return <button type="button" className={`progress-agent stage-button ${selected === stage.id ? 'selected-stage' : ''}`} key={stage.id} onClick={() => onSelect(stage)}><span className={`progress-check ${completed ? 'is-done' : working ? 'is-working' : ''}`}>{completed ? <Icon name="check" size={12}/> : index + 1}</span><span><b>{name}</b><small>{stage.state.replace('_', ' ')}</small></span>{working && <span className="tiny-spinner"/>}</button>})}{!stages.length && <p className="form-hint">Workflow stages will appear here after production starts.</p>}</div> }
 function StageDetail({ stage }: { stage?: Stage }) { if (!stage) return null; const result = JSON.stringify(stage.result ?? {}, null, 2); return <div className="stage-detail"><b>{stage.id} output</b>{stage.error && <p role="alert">{stage.error}</p>}<pre>{result && result !== '{}' ? result : 'No output recorded for this stage yet.'}</pre></div> }
 function EmptyState({ title, detail, action, onClick }: { title: string; detail: string; action: string; onClick: () => void }) { return <div className="empty-state"><span className="empty-icon"><Icon name="film" size={23}/></span><h3>{title}</h3><p>{detail}</p><button className="quiet-button" onClick={onClick}>{action} <Icon name="chevron" size={14}/></button></div> }
 function Modal({ title, subtitle, onClose, children }: { title: string; subtitle: string; onClose: () => void; children: ReactNode }) { return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><section className="modal-card" role="dialog" aria-modal="true" aria-label={title}><div className="modal-header"><div><span className="eyebrow">CUBERIZE</span><h2>{title}</h2><p>{subtitle}</p></div><button className="icon-button close-modal" onClick={onClose} aria-label="Close">×</button></div>{children}</section></div> }
-function ReferencePage({ onBack }: { onBack: () => void }) { return <section className="simple-panel"><div className="simple-icon purple-icon"><Icon name="book" size={23}/></div><span className="eyebrow">REFERENCE MODE</span><h2>Reference ingestion is not connected yet.</h2><p>This build can render narration and storyboard descriptions supplied directly in Make. It cannot download, inspect, or use linked videos as references.</p><div className="simple-actions"><button className="quiet-button" onClick={onBack}>Back to Make</button></div></section> }
-function AnalysePage() { return <section className="simple-panel"><div className="simple-icon orange-icon"><Icon name="search" size={23}/></div><span className="eyebrow">ANALYSE MODE</span><h2>Video analysis is not connected yet.</h2><p>This build does not fetch or analyze YouTube videos. Use a saved skill to describe the visual direction when creating a video.</p></section> }
 
 export default App

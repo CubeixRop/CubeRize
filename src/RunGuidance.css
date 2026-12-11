@@ -1,0 +1,20 @@
+.run-guidance{display:grid;gap:12px;padding:16px;border:1px solid #2b3432;border-radius:14px;background:#151b1a;color:#e7ecea}
+.run-guidance-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.run-guidance-heading h3{margin:4px 0 0;font-size:15px;font-weight:650}
+.guidance-count{padding:4px 8px;border-radius:999px;background:#202927;color:#aeb9b5;font-size:11px;font-variant-numeric:tabular-nums}
+.guidance-messages{display:grid;gap:8px;max-height:190px;overflow:auto}
+.guidance-message{padding:10px 12px;border:1px solid #303936;border-radius:10px;background:#1b2221}
+.guidance-message p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5}
+.guidance-message small,.guidance-form-foot small{color:#96a39e;font-size:10px}
+.guidance-message small{display:block;margin-top:6px}
+.guidance-form{display:grid;gap:8px}
+.guidance-form textarea{box-sizing:border-box;width:100%;resize:vertical;min-height:76px;padding:10px 12px;border:1px solid #394441;border-radius:10px;background:#101514;color:#edf2f0;font:inherit;font-size:12px;line-height:1.5}
+.guidance-form textarea::placeholder{color:#77827e}
+.guidance-form textarea:focus{outline:2px solid #a2bc70;outline-offset:1px}
+.guidance-form textarea:disabled{opacity:.55}
+.guidance-form-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.guidance-form-foot button{border:0;border-radius:8px;padding:8px 11px;background:#b6ce7d;color:#1b2516;font-weight:650;font-size:11px;cursor:pointer}
+.guidance-form-foot button:disabled{opacity:.45;cursor:not-allowed}
+.guidance-note,.guidance-error{margin:0;color:#a4b0ab;font-size:11px;line-height:1.45}
+.guidance-error{color:#f2a69a}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

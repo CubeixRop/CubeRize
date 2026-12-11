@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 
 class Visibility(StrEnum):
@@ -36,6 +36,16 @@ class StageState(StrEnum):
 
 class APIModel(BaseModel):
     model_config = ConfigDict(extra="forbid", use_enum_values=True)
+
+
+class AgentConnection(APIModel):
+    base_url: str = Field(min_length=1, max_length=2048)
+    model: str = Field(min_length=1, max_length=200)
+    api_key: SecretStr = Field(default_factory=lambda: SecretStr(""))
+
+
+class AgentModelChoice(APIModel):
+    model: str = Field(min_length=1, max_length=200)
 
 
 class SkillCreate(APIModel):
@@ -85,12 +95,69 @@ class StylePatch(APIModel):
     favorite: bool | None = None
 
 
+class RoutineSource(StrEnum):
+    IDEA_LIST = "idea_list"
+    RECORDINGS_FOLDER = "recordings_folder"
+    CHANNEL_MANAGER = "channel_manager"
+
+
+class RoutineSchedule(APIModel):
+    enabled: bool = False
+    days: list[int] = Field(default_factory=list, max_length=7)
+    local_time: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    per_day: Literal[1, 2, 3] = 1
+    source: RoutineSource = RoutineSource.IDEA_LIST
+    timezone: str = Field(default="UTC", min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def validate_values(self) -> "RoutineSchedule":
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        if any(day < 0 or day > 6 for day in self.days) or len(self.days) != len(set(self.days)):
+            raise ValueError("Schedule days must be unique weekday numbers from 0 (Monday) to 6 (Sunday)")
+        if self.enabled and not self.days:
+            raise ValueError("Select at least one weekday for an enabled schedule")
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError("Schedule timezone must be a valid IANA timezone") from error
+        return self
+
+
+class RoutineSpace(APIModel):
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=100)
+    agent_instructions: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_instructions(self) -> "RoutineSpace":
+        if set(self.agent_instructions) - {"script", "storyboard", "visuals", "audio", "assembly", "qa"}:
+            raise ValueError("Unknown agent role")
+        if any(len(text) > 4000 for text in self.agent_instructions.values()):
+            raise ValueError("Agent instructions must be at most 4000 characters each")
+        return self
+
+
 class RoutineCreate(APIModel):
     name: str = Field(min_length=1, max_length=120)
     style_id: str
     video_format: VideoFormat
     prompt: str = Field(default="", max_length=12_000)
     review_mode: ReviewMode = ReviewMode.KEY_STAGES
+    duration_seconds: float = Field(default=30, ge=8, le=1800)
+    ideas: list[str] = Field(default_factory=list, max_length=200)
+    schedule: RoutineSchedule = Field(default_factory=RoutineSchedule)
+    channel: str = Field(default="Main channel", min_length=1, max_length=120)
+    spaces: list[RoutineSpace] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def validate_spaces(self) -> "RoutineCreate":
+        ids = [space.id for space in self.spaces]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Production space IDs must be unique")
+        if any(not space.name.strip() for space in self.spaces):
+            raise ValueError("Production spaces need a name")
+        return self
 
 
 class Routine(APIModel):
@@ -101,6 +168,15 @@ class Routine(APIModel):
     video_format: VideoFormat
     prompt: str = ""
     review_mode: ReviewMode = ReviewMode.KEY_STAGES
+    duration_seconds: float = 30
+    ideas: list[str] = Field(default_factory=list)
+    schedule: RoutineSchedule = Field(default_factory=RoutineSchedule)
+    channel: str = "Main channel"
+    spaces: list[RoutineSpace] = Field(default_factory=list)
+    idea_cursor: int = 0
+    last_scheduled_on: str | None = None
+    last_run_at: datetime | None = None
+    scheduler_error: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -191,6 +267,17 @@ class StageRecord(APIModel):
     error: str | None = None
 
 
+class RunGuidanceInput(APIModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class RunGuidanceMessage(APIModel):
+    id: str
+    message: str
+    created_at: datetime
+    applies_from_stage: str
+
+
 class WorkflowRun(APIModel):
     id: str
     owner_id: str
@@ -205,6 +292,8 @@ class WorkflowRun(APIModel):
     duration_seconds: float = 30
     state: StageState
     stages: list[StageRecord]
+    guidance: list[RunGuidanceMessage] = Field(default_factory=list)
+    spaces_snapshot: list[RoutineSpace] = Field(default_factory=list)
     video_id: str
     error: str | None = None
     created_at: datetime
@@ -217,7 +306,16 @@ class HandoffAccepted(APIModel):
     handoff: AgentHandoff
 
 
+class ExportOptions(APIModel):
+    filename: str = Field(default="", max_length=120)
+    format: Literal["original", "vertical"] = "original"
+    resolution: Literal["native", "4k"] = "native"
+    captions: bool = False
+    audio: bool = False
+    shots: bool = False
+
+
 class ExportRequest(APIModel):
     video_id: str
     container: str = Field(default="mp4", pattern=r"^mp4$")
-    options: dict[str, Any] = Field(default_factory=dict)
+    options: ExportOptions = Field(default_factory=ExportOptions)
