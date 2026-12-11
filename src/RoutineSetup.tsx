@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import './RoutineSetup.css'
 import { newRoutineSpace, routineAgents, routineDayNames, type RoutineAgentId, type RoutineSchedule, type RoutineSetupValues, type RoutineSpace } from './routineTypes'
 
 type SetupStyle = { id: string; name: string; needsDefinition: boolean }
 const steps = ['The channel', 'YouTube', 'Style', 'Run on its own', 'Spaces', 'Agents']
 
-export default function RoutineSetup({ styles, initial, busy, onSave, onCancel }: { styles: SetupStyle[]; initial?: Partial<RoutineSetupValues>; busy: boolean; onSave: (values: RoutineSetupValues) => Promise<void>; onCancel: () => void }) {
+export default function RoutineSetup({ styles, initial, busy, onSave, onCancel, onAddStyle, addedStyleId }: { styles: SetupStyle[]; initial?: Partial<RoutineSetupValues>; busy: boolean; onSave: (values: RoutineSetupValues) => Promise<void>; onCancel: () => void; onAddStyle: () => void; addedStyleId: string }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [channel, setChannel] = useState(initial?.channel ?? 'Main channel')
   const [styleId, setStyleId] = useState(initial?.style_id ?? styles.find(style => !style.needsDefinition)?.id ?? '')
@@ -22,6 +22,13 @@ export default function RoutineSetup({ styles, initial, busy, onSave, onCancel }
   const maxDuration = format === 'short' ? 180 : 1800
   const ideaList = ideas.split('\n').map(idea => idea.trim()).filter(Boolean)
   const activeSpace = spaces[spaceIndex] ?? spaces[0]
+  const previousAddedStyleId = useRef(addedStyleId)
+
+  useEffect(() => {
+    if (addedStyleId === previousAddedStyleId.current || !styles.some(style => style.id === addedStyleId)) return
+    previousAddedStyleId.current = addedStyleId
+    setStyleId(addedStyleId)
+  }, [addedStyleId, styles])
 
   function toggleDay(day: number) {
     setSchedule(current => ({ ...current, days: current.days.includes(day) ? current.days.filter(value => value !== day) : [...current.days, day].sort((a, b) => a - b) }))
@@ -74,7 +81,7 @@ export default function RoutineSetup({ styles, initial, busy, onSave, onCancel }
       <div className="routine-schedule-note"><span aria-hidden="true">↗</span><p>Account linking, YouTube Studio access and automatic publishing are not available in this build. This step records the destination shown in the board without requesting account credentials.</p></div>
     </section>}
     {step === 2 && <section className="routine-setup-section" aria-label="Style and video settings">
-      <label>Style<select value={styleId} onChange={event => setStyleId(event.target.value)}><option value="" disabled>Choose a saved style</option>{styles.map(style => <option key={style.id} value={style.id} disabled={style.needsDefinition}>{style.name}{style.needsDefinition ? ' · skill needed' : ''}</option>)}</select><small>Future videos use this style’s current saved skill.</small></label>
+      {styles.length ? <><label>Style<select value={styleId} onChange={event => setStyleId(event.target.value)}><option value="" disabled>Choose a saved style</option>{styles.map(style => <option key={style.id} value={style.id} disabled={style.needsDefinition}>{style.name}{style.needsDefinition ? ' · skill needed' : ''}</option>)}</select><small>Future videos use this style’s current saved skill.</small></label><button type="button" className="quiet-button" onClick={onAddStyle}>+ Add style</button></> : <div className="routine-schedule-note"><p>Add a style with saved skill instructions for this routine.</p><button type="button" className="quiet-button" onClick={onAddStyle}>Add style</button></div>}
       <div className="routine-form-row"><label>Format<select value={format} onChange={event => { const value = event.target.value as 'short' | 'long'; setFormat(value); setDuration(current => Math.min(current, value === 'short' ? 180 : 1800)) }}><option value="short">Short · 9:16</option><option value="long">Long · 16:9</option></select></label><label>Duration (seconds)<input type="number" min={8} max={maxDuration} value={duration} onChange={event => setDuration(Number(event.target.value))}/></label></div>
       <label>Review checkpoints<select value={review} onChange={event => setReview(event.target.value as RoutineSetupValues['review_mode'])}><option value="each_stage">Step by step</option><option value="key_stages">Key checkpoints</option><option value="hands_off">Run on its own</option></select><small>Scheduled videos use these same checkpoints.</small></label>
     </section>}
@@ -95,6 +102,6 @@ export default function RoutineSetup({ styles, initial, busy, onSave, onCancel }
       <div className="space-pagination"><span>Space {spaceIndex + 1} of {spaces.length}</span><div>{spaces.map((space, index) => <button type="button" key={space.id} className={spaceIndex === index ? 'space-page-selected' : ''} aria-label={`Configure ${space.name}`} aria-pressed={spaceIndex === index} onClick={() => setSpaceIndex(index)}>{index + 1}</button>)}</div></div>
       <div className="routine-agent-instructions">{routineAgents.map(agent => <label key={agent.id}><span className="agent-instruction-label"><i className="agent-pixel-icon" aria-hidden="true"/><span><b>{agent.name}</b><small>{agent.description}</small></span></span><textarea value={activeSpace.agent_instructions[agent.id] ?? ''} maxLength={4000} rows={3} onChange={event => updateInstructions(agent.id, event.target.value)} placeholder={`Optional direction for ${agent.name.toLowerCase()}…`} aria-label={`${activeSpace.name} ${agent.name} instructions`}/></label>)}</div>
     </section>}
-    <div className="routine-setup-footer"><button type="button" className="quiet-button" onClick={() => step === 0 ? onCancel() : step === 5 && spaceIndex > 0 ? setSpaceIndex(spaceIndex - 1) : changeStep(step - 1)}>{step === 0 ? 'Cancel' : step === 5 && spaceIndex > 0 ? '‹ Previous space' : '‹ Back'}</button><button type="submit" className="primary-button" disabled={busy || !styles.some(style => !style.needsDefinition)}>{busy ? 'Saving…' : step < 5 ? `${steps[step + 1]} →` : spaceIndex < spaces.length - 1 ? 'Next space →' : 'Save routine'}</button></div>
+    <div className="routine-setup-footer"><button type="button" className="quiet-button" onClick={() => step === 0 ? onCancel() : step === 5 && spaceIndex > 0 ? setSpaceIndex(spaceIndex - 1) : changeStep(step - 1)}>{step === 0 ? 'Cancel' : step === 5 && spaceIndex > 0 ? '‹ Previous space' : '‹ Back'}</button><button type="submit" className="primary-button" disabled={busy || (step === 5 && !styles.some(style => style.id === styleId && !style.needsDefinition))}>{busy ? 'Saving…' : step < 5 ? `${steps[step + 1]} →` : spaceIndex < spaces.length - 1 ? 'Next space →' : 'Save routine'}</button></div>
   </form>
 }

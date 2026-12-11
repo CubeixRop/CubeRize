@@ -44,6 +44,11 @@ export default function AgentConnectionPanel({ provider, onChanged }: { provider
   }
 
   return <div className="ai-connection-panel">
+    <section className="assistant-connection" aria-labelledby="assistant-connection-title">
+      <div className="assistant-connection-heading"><span className="assistant-connection-mark">✦</span><div><b id="assistant-connection-title">Use CubeRize with an assistant</b><p>CubeRize can expose local, task-shaped tools through its bundled MCP bridge.</p></div></div>
+      <p className="assistant-connection-copy">The bridge runs beside this desktop app and never asks for a base URL or provider key. It can list styles, start and guide runs, author the Script Writer, Storyboard, and Visual Director stages, approve reviews, and export ready videos.</p>
+      <p className="assistant-connection-copy"><strong>Setup:</strong> register CubeRize's local MCP command with your assistant host, then reload that host's tool list. This current chat cannot acquire new tools while it is already running. The provider connection below is a separate optional model path for CubeRize's built-in agents.</p>
+    </section>
     <div className={`ai-connection-status ${verified ? 'is-verified' : ''}`}>
       <span className="ai-connection-dot"/>
       <div><b>{verified ? 'Connected' : provider.configured ? 'AI agent configured' : 'Connect your AI agent'}</b><p>{provider.configured ? `${provider.model ?? 'Selected model'} · ${provider.source === 'session' ? 'this app session' : 'launch configuration'}` : 'Connect a GPT-compatible API or a local model endpoint.'}</p></div>

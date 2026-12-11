@@ -211,7 +211,7 @@ class AgentProviderTests(unittest.TestCase):
             with main._connect() as conn:
                 conn.execute("DELETE FROM records")
             main._initialize()
-            _, saved_skill = test.seed_refs()
+            _, saved_skill = test.create_style_fixture()
             with patch.dict(os.environ, {
                 "CUBERIZE_AI_BASE_URL": "http://127.0.0.1:11434/v1",
                 "CUBERIZE_AI_MODEL": "test-model",

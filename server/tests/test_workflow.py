@@ -80,14 +80,30 @@ class CubeRizeWorkflowTests(unittest.TestCase):
             time.sleep(0.015)
         raise AssertionError(f"Run {run_id} did not reach {state}")
 
-    def seed_refs(self) -> tuple[dict, dict]:
-        boot = self.client.get("/api/bootstrap").json()
-        style = next(item for item in boot["styles"] if item["name"] == "Illustrated storyboard")
-        skill = next(item for item in boot["skills"] if item["id"] == style["skill_id"])
-        return style, skill
+    @staticmethod
+    def wait_agent_task(run_id: str, stage_id: str, timeout: float = 4.0) -> dict:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            response = CubeRizeWorkflowTests.client.get(f"/api/runs/{run_id}/agent-task")
+            if response.status_code == 200 and response.json()["stage_id"] == stage_id:
+                return response.json()
+            time.sleep(0.015)
+        raise AssertionError(f"Run {run_id} did not expose assistant task {stage_id}")
+
+    def create_style_fixture(self) -> tuple[dict, dict]:
+        skill_response = self.client.post("/api/skills", json={
+            "name": "Paper scene instructions", "instructions": "Show visible paper objects and simple actions.",
+        })
+        self.assertEqual(skill_response.status_code, 201, skill_response.text)
+        skill = skill_response.json()
+        style_response = self.client.post("/api/styles", json={
+            "name": "Paper scenes", "skill_id": skill["id"], "visibility": "private",
+        })
+        self.assertEqual(style_response.status_code, 201, style_response.text)
+        return style_response.json(), skill
 
     def new_run(self, review: str = "key_stages") -> dict:
-        style, _ = self.seed_refs()
+        style, _ = self.create_style_fixture()
         response = self.client.post("/api/runs", json={
             "title": "A paper map",
             "prompt": "A paper map opens. A small cube rolls across a desk.",
@@ -99,16 +115,98 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(response.status_code, 202, response.text)
         return response.json()
 
-    def test_named_styles_require_definitions_but_default_is_ready(self) -> None:
-        styles = self.client.get("/api/styles").json()
-        self.assertTrue(next(x for x in styles if x["name"] == "Zach D Films")["needs_definition"])
-        self.assertTrue(next(x for x in styles if x["name"] == "Rick Clips")["needs_definition"])
-        unavailable = next(x for x in styles if x["name"] == "Rick Clips")
+    def test_fresh_install_starts_with_no_preloaded_styles_or_skills(self) -> None:
+        for _ in range(2):
+            boot = self.client.get("/api/bootstrap").json()
+            self.assertEqual(boot["styles"], [])
+            self.assertEqual(boot["skills"], [])
+            self.assertEqual(self.client.get("/api/styles").json(), [])
+            self.assertEqual(self.client.get("/api/skills").json(), [])
+            main._initialize()
+
+    def test_saved_style_is_available_after_creation(self) -> None:
+        style, skill = self.create_style_fixture()
+        boot = self.client.get("/api/bootstrap").json()
+        self.assertEqual(boot["styles"], [style])
+        self.assertEqual(boot["skills"], [skill])
+        self.assertEqual(self.client.get("/api/styles").json(), [style])
+        self.assertFalse(style["needs_definition"])
+
+    def test_legacy_reference_accepts_a_saved_skill_and_remains_usable(self) -> None:
+        now = main._now()
+        main._save("style", main.Style(
+            id="style-rick-clips", name="Rick Clips", owner_id="local-user",
+            visibility=main.Visibility.EVERYONE, needs_definition=True,
+            created_at=now, updated_at=now,
+        ))
         response = self.client.post("/api/runs", json={
             "title": "Undefined style", "prompt": "An object appears.",
-            "style_id": unavailable["id"], "video_format": "short",
+            "style_id": "style-rick-clips", "video_format": "short",
         })
         self.assertEqual(response.status_code, 422)
+        _, skill = self.create_style_fixture()
+        replaced = self.client.put("/api/styles/style-rick-clips/skill", json={"skill_id": skill["id"]})
+        self.assertEqual(replaced.status_code, 200, replaced.text)
+        self.assertEqual(replaced.json()["version"], 2)
+        self.assertFalse(replaced.json()["needs_definition"])
+        catalogued = next(style for style in self.client.get("/api/styles").json() if style["id"] == "style-rick-clips")
+        self.assertEqual(catalogued["skill_id"], skill["id"])
+        response = self.client.post("/api/runs", json={
+            "title": "Defined style", "prompt": "An object appears.",
+            "style_id": "style-rick-clips", "video_format": "short",
+            "review_mode": "hands_off", "duration_seconds": 8,
+        })
+        self.assertEqual(response.status_code, 202, response.text)
+        finished = self.wait_run(response.json()["id"], "complete")
+        self.assertEqual(finished["style_version_snapshot"], 2)
+        self.assertEqual(finished["skill_id_snapshot"], skill["id"])
+
+    def test_restart_preserves_saved_data_and_legacy_style_references(self) -> None:
+        style, skill = self.create_style_fixture()
+        now = main._now()
+        main._save("style", main.Style(
+            id="style-illustrated-storyboard", name="Illustrated storyboard",
+            skill_id=skill["id"], owner_id="local-user", visibility=main.Visibility.PRIVATE,
+            created_at=now, updated_at=now,
+        ))
+        routine_response = self.client.post("/api/routines", json={
+            "name": "Existing routine", "style_id": "style-illustrated-storyboard",
+            "video_format": "short", "prompt": "A folded paper map opens.",
+            "review_mode": "hands_off", "duration_seconds": 8,
+        })
+        self.assertEqual(routine_response.status_code, 201, routine_response.text)
+        routine_id = routine_response.json()["id"]
+        run_response = self.client.post(f"/api/routines/{routine_id}/run")
+        self.assertEqual(run_response.status_code, 202, run_response.text)
+        self.wait_run(run_response.json()["id"], "complete")
+        self.client.patch(f"/api/styles/{style['id']}", json={"favorite": True})
+        before = self.client.get("/api/bootstrap").json()
+
+        self.client.__exit__(None, None, None)
+        self.client.__enter__()
+
+        after = self.client.get("/api/bootstrap").json()
+        for kind in ("skills", "styles", "routines", "videos", "runs"):
+            self.assertEqual(after[kind], before[kind], kind)
+        self.assertEqual(self.client.get(after["videos"][0]["output_url"]).status_code, 200)
+        continued = self.client.post(f"/api/routines/{routine_id}/run")
+        self.assertEqual(continued.status_code, 202, continued.text)
+        finished = self.wait_run(continued.json()["id"], "complete")
+        self.assertEqual(finished["style_id"], "style-illustrated-storyboard")
+
+    def test_legacy_empty_prompt_routine_keeps_manual_run_fallback(self) -> None:
+        style, _ = self.create_style_fixture()
+        now = main._now()
+        legacy = main.Routine(
+            id="legacy-empty-prompt", owner_id="local-user", name="Legacy routine",
+            style_id=style["id"], video_format="short", prompt="", review_mode="hands_off", duration_seconds=8,
+            created_at=now, updated_at=now,
+        )
+        main._save("routine", legacy)
+        response = self.client.post(f"/api/routines/{legacy.id}/run")
+        self.assertEqual(response.status_code, 202, response.text)
+        run = self.wait_run(response.json()["id"], "complete", timeout=10)
+        self.assertEqual(run["prompt"], "Create a video for routine: Legacy routine")
 
     def test_public_style_shares_skill_but_creator_owns_replacement(self) -> None:
         owner = {"X-Actor-Id": "owner"}
@@ -149,6 +247,28 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(video["scenes"][0]["narration"], "A paper map opens.")
         self.assertEqual(self.client.get(video["output_url"]).status_code, 200)
         self.assertEqual(self.client.get(video["thumbnail_url"]).status_code, 200)
+
+    def test_assistant_mode_hands_off_model_stages_without_provider(self) -> None:
+        style, _ = self.create_style_fixture()
+        response = self.client.post("/api/runs", json={
+            "title": "Assistant handoff", "prompt": "A paper map opens.", "style_id": style["id"],
+            "video_format": "short", "review_mode": "hands_off", "duration_seconds": 8,
+            "agent_mode": "assistant",
+        })
+        self.assertEqual(response.status_code, 202, response.text)
+        run_id = response.json()["id"]
+        first = self.wait_run(run_id, "waiting_agent")
+        task = self.wait_agent_task(run_id, "script")
+        self.assertIn("paper map", task["user"])
+        submitted = self.client.post(f"/api/runs/{run_id}/agent-output", json={"request_id": task["id"], "output": "A paper map opens."})
+        self.assertEqual(submitted.status_code, 200, submitted.text)
+        storyboard_task = self.wait_agent_task(run_id, "storyboard")
+        self.client.post(f"/api/runs/{run_id}/agent-output", json={"request_id": storyboard_task["id"], "output": '{"scenes":[{"narration":"A paper map opens.","visual":"A folded paper map opens on a wooden desk.","duration_seconds":8}]}'})
+        visuals_task = self.wait_agent_task(run_id, "visuals")
+        self.client.post(f"/api/runs/{run_id}/agent-output", json={"request_id": visuals_task["id"], "output": '{"visuals":["A folded paper map opens on a wooden desk with a pencil beside it."]}'})
+        finished = self.wait_run(run_id, "complete")
+        self.assertEqual(finished["agent_mode"], "assistant")
+        self.assertEqual(self.client.get("/api/videos").json()[0]["status"], "ready")
 
     def test_completed_run_is_published_after_video_is_ready(self) -> None:
         workflow = main._workflow
@@ -196,7 +316,7 @@ class CubeRizeWorkflowTests(unittest.TestCase):
             self.client.post(f"/api/runs/{run['id']}/approve")
 
     def test_routine_uses_replacement_skill_but_prior_video_does_not_change(self) -> None:
-        style, old_skill = self.seed_refs()
+        style, old_skill = self.create_style_fixture()
         actor = {"X-Actor-Id": "local-user"}
         routine = self.client.post("/api/routines", headers=actor, json={
             "name": "Future stories", "style_id": style["id"], "video_format": "short",
@@ -217,7 +337,7 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(prior_video["skill_id_snapshot"], old_skill["id"])
 
     def test_routine_schedule_persists_ideas_and_updates_cursor_safely(self) -> None:
-        style, _ = self.seed_refs()
+        style, _ = self.create_style_fixture()
         schedule = {"enabled": True, "days": [0, 2, 4], "local_time": "09:30", "per_day": 2, "source": "idea_list", "timezone": "Asia/Riyadh"}
         created_response = self.client.post("/api/routines", json={
             "name": "Scheduled ideas", "style_id": style["id"], "video_format": "short",
@@ -235,7 +355,7 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertIsNone(changed.json()["last_scheduled_on"])
 
     def test_manual_routine_runs_take_next_saved_idea_and_advance_cursor(self) -> None:
-        style, _ = self.seed_refs()
+        style, _ = self.create_style_fixture()
         created = self.client.post("/api/routines", json={
             "name": "Idea queue", "style_id": style["id"], "video_format": "short",
             "review_mode": "hands_off", "duration_seconds": 8, "ideas": ["First idea", "Second idea"],
@@ -252,7 +372,7 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(exhausted.status_code, 409)
 
     def test_scheduled_batch_uses_only_saved_ideas_and_claims_one_date(self) -> None:
-        style, _ = self.seed_refs()
+        style, _ = self.create_style_fixture()
         response = self.client.post("/api/routines", json={
             "name": "Batch", "style_id": style["id"], "video_format": "short",
             "duration_seconds": 22, "ideas": ["one", "two", "three"],
@@ -271,7 +391,7 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(stored.last_scheduled_on, "2026-12-10")
 
     def test_schedule_rejects_unavailable_source_and_empty_idea_list(self) -> None:
-        style, _ = self.seed_refs()
+        style, _ = self.create_style_fixture()
         base = {"name": "Unavailable", "style_id": style["id"], "video_format": "short"}
         for schedule in (
             {"enabled": True, "days": [0], "source": "recordings_folder", "timezone": "UTC"},

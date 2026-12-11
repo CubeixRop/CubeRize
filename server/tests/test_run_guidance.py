@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.schemas import RoutineSpace, RunGuidanceMessage, StageRecord, StageState, Video, WorkflowRun
+from app.schemas import AgentTaskRecord, RoutineSpace, RunGuidanceMessage, StageRecord, StageState, Video, WorkflowRun
 from app.workflow import WorkflowManager
 
 
@@ -99,6 +99,58 @@ class RunGuidanceTests(unittest.TestCase):
         self.assertEqual(prompt_payload["space_instructions"], [{"space": "Desk stories", "instructions": "Include a visible paper edge."}])
         self.assertEqual(result["guidance_ids"], [message.id])
         self.assertEqual(result["scenes"][0]["narration"], "A map unfolds.")
+        self.assertEqual(self.run.stages[0].result["narration"], "A map unfolds.")
+
+    def test_assistant_tasks_receive_role_instructions_and_only_eligible_later_guidance(self) -> None:
+        self.run.agent_mode = "assistant"
+        self.run.review_mode = "each_stage"
+        instructions = {
+            "script": "Explain the fold using one short sentence.",
+            "storyboard": "Include a visible paper edge.",
+            "visuals": "Place the paper map on a warm desk.",
+        }
+        self.run.spaces_snapshot = [RoutineSpace(
+            id="desk", name="Desk stories", agent_instructions=instructions,
+        ), RoutineSpace(id="unused", name="Unused", agent_instructions={"script": " "})]
+        tasks: dict[str, AgentTaskRecord] = {}
+
+        def save_run(_kind: str, value: WorkflowRun) -> None:
+            self.run = value
+            self.saved.append(value)
+
+        self.manager.save_run = save_run
+        self.manager.load_agent_task = tasks.get
+        self.manager.save_agent_task = lambda _kind, task: tasks.__setitem__(task.id, task)
+        outputs = {
+            "script": "A map unfolds.",
+            "storyboard": json.dumps({"scenes": [{"narration": "A map unfolds.", "visual": "A folded paper map.", "duration_seconds": 8}]}),
+            "visuals": json.dumps({"visuals": ["A paper map on a warm desk."]}),
+        }
+        messages: list[RunGuidanceMessage] = []
+        for index, stage in enumerate(("script", "storyboard", "visuals")):
+            self.run.state = StageState.QUEUED
+            self.manager._execute("run-1", threading.Event())
+            task = self.manager.get_agent_task("run-1")
+            self.assertIsNotNone(task)
+            self.assertEqual(task.stage_id, stage)
+            payload = json.loads(task.user)
+            self.assertEqual(payload["space_instructions"], [{"space": "Desk stories", "instructions": instructions[stage]}])
+            self.assertEqual(payload["additional_user_guidance"], [message.message for message in messages])
+            eligible_ids = [message.id for message in messages]
+            if index < 2:
+                # A direction added during this waiting stage starts with
+                # the next stage, and cannot rewrite the pending task.
+                updated = self.manager.add_guidance("run-1", f"Direction after {stage}")
+                messages = updated.guidance
+                self.assertEqual(messages[-1].applies_from_stage, ("storyboard", "visuals")[index])
+                self.assertEqual(self.manager.get_agent_task("run-1").user, task.user)
+            tasks[task.id] = task.model_copy(update={"status": "submitted", "output": outputs[stage]})
+            self.manager._execute("run-1", threading.Event())
+            result = self.run.stages[index].result
+            self.assertEqual(self.run.state, StageState.WAITING_REVIEW)
+            self.assertEqual(result["guidance_ids"], eligible_ids)
+            self.assertEqual(result["space_instruction_spaces"], ["Desk stories"])
+            self.assertTrue(result["space_instructions_applied"])
         self.assertEqual(self.run.stages[0].result["narration"], "A map unfolds.")
 
 

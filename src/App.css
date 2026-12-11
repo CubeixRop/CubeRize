@@ -340,6 +340,7 @@
   border-color: #29352d;
   background: radial-gradient(ellipse at 50% 86%, #31583f 0%, #19291f 40%, #0c120e 85%);
 }
+.preview-player > .rendered-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .portrait-player { background: radial-gradient(ellipse at 50% 85%, #597961 0%, #28382e 42%, #0c120e 86%); }
 .player-art { box-shadow: 0 28px 68px #070c09aa; }
 .player-glow { background: #dff6df44; }
@@ -487,4 +488,106 @@ select:focus-visible { outline: 2px solid #73d59b; outline-offset: 2px; }
   .video-done-panel { flex-wrap: wrap; gap: 10px; padding: 13px; }
   .video-done-panel > div { width: calc(100% - 49px); }
   .video-done-panel > button { flex: 1; }
+}
+
+/* Frosted workspace surfaces share one material; nested controls stay quiet. */
+:root { --text: #edf6f0; --muted: #b3c8bd; --dim: #96afa1; --line: var(--glass-border); }
+.app-shell { background: transparent; }
+.app-shell .sidebar {
+  background: rgba(8, 21, 15, .62);
+  border-right-color: var(--glass-border);
+  backdrop-filter: blur(24px) saturate(125%);
+  box-shadow: inset -1px 0 0 rgba(234, 255, 243, .025);
+}
+.app-shell .topbar {
+  background: rgba(10, 25, 18, .5);
+  border-bottom-color: var(--glass-border);
+  backdrop-filter: blur(24px) saturate(125%);
+  box-shadow: 0 4px 25px rgba(0, 7, 4, .08);
+}
+.app-shell :is(.workspace-switch, .sidebar-tip, .production-flow button, .panel, .rail-card, .library-toolbar, .style-card, .video-card, .routine-card, .routine-workspace-main, .analysis-panel, .analysis-history, .analysis-canvas-view, .agent-stage-card, .run-guidance) {
+  border-color: var(--glass-border);
+  background: var(--glass-surface);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(115%);
+}
+.app-shell :is(.panel, .rail-card, .style-card, .video-card, .routine-card, .routine-workspace-main, .analysis-panel, .analysis-history, .analysis-canvas-view, .agent-stage-card) { border-radius: 10px; }
+.app-shell .sidebar-tip { box-shadow: inset 0 1px 0 var(--glass-highlight); }
+.app-shell .nav-button { color: #acc1b5; }
+.app-shell .nav-button:hover { background: rgba(207, 245, 223, .055); color: #edf9f1; }
+.app-shell .nav-button.nav-active { background: rgba(137, 220, 174, .12); border-color: rgba(172, 231, 192, .21); color: #c7f1d8; }
+.app-shell :is(.format-card, .style-choice, .review-option, .composer-style-empty, .style-picker-trigger, .more-options, .search-field, .segmented, .filter-button, .select-filter, .routine-list-sidebar > button, .routine-space-room, .routine-live-panel form, .routine-live-schedule, .routine-selected-agent, .routine-workspace-schedule, .routine-ideas li, .analysis-dropzone, .analysis-canvas-panel) {
+  background: var(--glass-inset);
+  border-color: rgba(197, 233, 211, .15);
+  box-shadow: inset 0 1px 0 rgba(233, 255, 242, .035);
+}
+.app-shell :is(.format-selected, .review-selected, .style-choice.selected, .style-picker-trigger.picker-open, .routine-list-sidebar > button.routine-list-selected, .routine-agent-node.agent-node-selected) {
+  background: rgba(112, 188, 142, .15);
+  border-color: rgba(167, 232, 187, .5);
+  box-shadow: inset 0 1px 0 rgba(223, 255, 234, .11);
+}
+.app-shell .production-flow .flow-current button { background: linear-gradient(120deg, rgba(135, 218, 167, .16), rgba(68, 122, 94, .08)); border-color: rgba(164, 226, 185, .5); }
+.app-shell :is(.primary-button, .setup-next) { background: linear-gradient(125deg, #286548, #357b59); border-color: rgba(179, 244, 200, .37); box-shadow: 0 5px 14px rgba(0, 8, 4, .22), inset 0 1px 0 rgba(227, 255, 235, .14); color: #f5fff8; }
+.app-shell .quiet-button, .modal-card .quiet-button { background: rgba(216, 249, 227, .055); border-color: rgba(204, 238, 217, .2); color: #d2e4d8; box-shadow: inset 0 1px 0 rgba(233, 255, 242, .04); }
+.app-shell .quiet-button:hover, .modal-card .quiet-button:hover { background: rgba(216, 249, 227, .11); border-color: rgba(204, 238, 217, .4); color: #f4fff7; }
+.app-shell :is(.style-card, .video-card, .routine-card):hover { transform: none; border-color: rgba(197, 238, 212, .35); }
+.app-shell :is(.style-card, .video-card, .routine-card, .analysis-dropzone) { transition: border-color .16s ease, background-color .16s ease; }
+.app-shell :is(.prompt-input, .field-label textarea, .field-label input, .analysis-label textarea, .guidance-form textarea, .routine-live-panel form textarea), .modal-card :is(input, textarea, select) {
+  background: rgba(4, 15, 10, .5);
+  border-color: rgba(193, 231, 207, .2);
+  color: #edf7f0;
+  box-shadow: inset 0 1px 6px rgba(0, 8, 4, .12);
+  caret-color: #a7ebbf;
+}
+.app-shell ::placeholder, .modal-card ::placeholder { color: #9bb3a5; opacity: 1; }
+.app-shell :is(.page-heading p, .editor-heading p, .prompt-bottom, .mode-note, .optional-label, .duration-field small, .review-option small, .composer-style-empty p, .picker-selected-copy small, .agent-copy small, .agent-wait, .agent-footer, .style-card-desc, .style-owner, .video-meta, .video-card-bottom, .library-footnote, .result-count, .form-hint, .workspace-text small, .sidebar-tip > p, .user-info small, .breadcrumbs > span) { color: #b1c6b9; }
+.app-shell :is(.routine-workspace-heading p, .routine-provider-hint, .routine-live-schedule small, .routine-selected-agent > small, .routine-workspace-empty, .routine-workspace-schedule > small, .routine-workspace-actions p, .routine-agent-node small, .routine-live-counts, .routine-space-exits, .routine-card-schedule, .routine-recent-runs > button > span) { color: #adc5b6; }
+.app-shell .routine-workspace-heading { background: linear-gradient(115deg, rgba(175, 231, 194, .08), rgba(175, 231, 194, .015)); border-bottom-color: var(--glass-border); }
+.app-shell .routine-room-layout { border-color: var(--glass-border); background: rgba(6, 19, 12, .2); }
+.app-shell .routine-room-canvas { background-color: transparent; background-image: radial-gradient(rgba(180, 218, 194, .12) .75px, transparent .75px); }
+.app-shell :is(.routine-canvas-toolbar, .routine-agent-strip, .routine-live-panel, .routine-workspace-flow, .routine-workspace-actions) { background: rgba(12, 29, 20, .32); border-color: var(--glass-border); }
+.app-shell .routine-agent-node { background: rgba(7, 23, 14, .35); border-color: rgba(199, 236, 213, .18); }
+.app-shell .routine-agent-node b { color: #e1f0e5; }
+.app-shell .routine-room-layout:fullscreen { background: #10251a; }
+.app-shell :is(.analyse-route, .analysis-caution, .analysis-canvas-warning, .analysis-blueprint pre, .guidance-message) { background: rgba(11, 28, 18, .45); border-color: var(--glass-border); }
+.app-shell :is(.analysis-panel-head p, .analyse-heading p, .analysis-url-note, .analysis-dropzone > small, .method-item small, .analysis-history-empty, .analysis-canvas-footer, .analysis-focus) { color: #b0c5b9; }
+.app-shell .analysis-caution p { color: #d2c4a8; }
+.app-shell :is(.model-popover, .style-gallery-popover) {
+  background: linear-gradient(145deg, rgba(225, 251, 236, .06), transparent 70%), rgba(16, 35, 25, .9);
+  border-color: rgba(210, 246, 223, .26);
+  backdrop-filter: blur(28px) saturate(125%);
+  box-shadow: 0 20px 55px rgba(0, 7, 4, .4), inset 0 1px 0 var(--glass-highlight);
+}
+.app-shell .style-gallery-option { background: rgba(10, 28, 17, .4); border-color: var(--glass-border); }
+.app-shell .style-gallery-option.gallery-selected { background: rgba(112, 188, 142, .18); border-color: rgba(167, 232, 187, .5); }
+.modal-backdrop { background: rgba(1, 10, 5, .5); backdrop-filter: blur(9px); }
+.modal-card {
+  border-color: rgba(215, 248, 227, .29);
+  border-radius: 14px;
+  background: linear-gradient(140deg, rgba(226, 255, 236, .09), rgba(226, 255, 236, .015) 65%), rgba(15, 34, 24, .87);
+  backdrop-filter: blur(32px) saturate(120%);
+  box-shadow: 0 35px 100px rgba(0, 5, 2, .48), inset 0 1px 0 rgba(239, 255, 244, .17);
+}
+.modal-card .modal-header { border-bottom-color: var(--glass-border); }
+.modal-card :is(.modal-header p, .form-hint, .routine-step-title p, .routine-setup-section small, .routine-space-explanation, .agent-instruction-label small, .ai-connection-note, .style-import-origin) { color: #b4cbbd; }
+.modal-card :is(.routine-agent-instructions > label, .routine-space-list > div, .youtube-connection-card, .routine-schedule-note, .routine-enabled-row, .ai-connection-status, .ai-connection-details, .assistant-connection, .replacement-summary, .export-file, .impact-note, .style-import-preview) { border-color: var(--glass-border); background: rgba(5, 21, 12, .32); box-shadow: inset 0 1px 0 rgba(233, 255, 242, .035); }
+.modal-card :is(.routine-setup-steps, .routine-setup-footer) { border-color: var(--glass-border); }
+.modal-card .routine-setup-steps button { color: #b6cdbf; }
+.modal-card .routine-setup-steps .setup-step-current { color: #edfff2; border-color: #84b995; background: rgba(152, 224, 176, .14); }
+.modal-card .style-import-preview { color: #e8f5ec; }
+.modal-card .style-import-preview :is(small, p) { color: #b4cbbd; }
+.modal-card .style-import-preview pre { color: #e1f0e6; }
+.app-shell .style-transfer-note, .app-shell .style-import-origin { color: #b3c8bd; }
+.app-shell .style-import-origin small { color: #9db6a6; }
+.modal-card .style-transfer-error { color: #ffd0c8; background: rgba(113, 42, 36, .35); }
+.toast { background: rgba(19, 46, 29, .9); border-color: rgba(188, 238, 203, .3); backdrop-filter: blur(20px); box-shadow: var(--glass-shadow); }
+.app-shell :is(.nav-badge, .agents-count, .style-meta-tag, .visibility-pill, .local-badge) { background: rgba(182, 232, 198, .1); color: #c5e6d0; border-color: rgba(202, 240, 215, .18); }
+.app-shell :is(button, a):focus-visible, .modal-card :is(button, a, input, textarea, select):focus-visible { outline: 2px solid #b4f1c9; outline-offset: 3px; }
+.app-shell :is(.style-gallery-search, .model-search):focus-within { outline: 2px solid #b4f1c9; outline-offset: 2px; }
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell .sidebar, .app-shell .topbar, .modal-card { background: #14251b; backdrop-filter: none; }
+  .app-shell :is(.panel, .rail-card, .production-flow button, .library-toolbar, .style-card, .video-card, .routine-card, .routine-workspace-main, .analysis-panel, .analysis-history, .run-guidance) { background: #162a1e; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .modal-card * { scroll-behavior: auto; transition: none; animation: none; }
 }

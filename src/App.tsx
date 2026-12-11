@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { api, type Bootstrap, type ReviewMode as ApiReviewMode, type Scene, type Skill as ApiSkill, type Stage, type Style as ApiStyle, type Video as ApiVideo, type WorkflowRun } from './api'
+import { api, PORTABLE_STYLE_MAX_BYTES, type PortableStyleFile, type Bootstrap, type ReviewMode as ApiReviewMode, type Scene, type Skill as ApiSkill, type Stage, type Style as ApiStyle, type Video as ApiVideo, type WorkflowRun } from './api'
 import './App.css'
 import ComposerStylePicker from './ComposerStylePicker'
 import AgentConnectionPanel from './AgentConnectionPanel'
@@ -9,6 +9,7 @@ import RoutineWorkspace from './RoutineWorkspace'
 import AnalysePage from './AnalysePage'
 import RunGuidance from './RunGuidance'
 import './ModelChooser.css'
+import './StyleTransfer.css'
 import type { RoutineSpace as ApiRoutineSpace } from './api'
 import { scheduleSummary, type RoutineSchedule, type RoutineSetupValues } from './routineTypes'
 
@@ -17,7 +18,7 @@ type Format = 'Short' | 'Long'
 type ReviewMode = 'Every step' | 'Key checkpoints' | 'Hands-off'
 type VideoStatus = 'Building' | 'Ready' | 'Stopped' | 'Failed' | 'Waiting review'
 type Skill = { id: string; name: string; body: string; description: string }
-type Style = { id: string; name: string; skillId: string | null; visibility: 'Private' | 'Everyone'; owner: string; favorite: boolean; builtIn?: boolean; needsDefinition: boolean }
+type Style = { id: string; name: string; skillId: string | null; visibility: 'Private' | 'Everyone'; owner: string; favorite: boolean; legacyPreset: boolean; needsDefinition: boolean; importedFrom?: ApiStyle['imported_from'] }
 type Routine = { id: string; name: string; styleId: string; format: Format; review: ReviewMode; channel: string; prompt: string; durationSeconds: number; ideas: string[]; schedule: RoutineSchedule; spaces: ApiRoutineSpace[]; scheduleError?: string | null; nextIdeaIndex?: number; lastRunAt?: string | null }
 type Video = { id: string; title: string; styleName: string; skillSnapshot: string; format: Format; status: VideoStatus; channel: string; prompt: string; created: string; runId: string; routineId?: string | null; duration: number; outputUrl: string | null; thumbnailUrl: string | null; scenes: Scene[] }
 type AgentProviderStatus = { configured?: boolean; mode?: string; model?: string | null; setup_hint?: string; source?: string }
@@ -28,7 +29,11 @@ const reviewFromApi: Record<ApiReviewMode, ReviewMode> = { each_stage: 'Every st
 const formatFromApi = (value: 'short' | 'long'): Format => value === 'short' ? 'Short' : 'Long'
 const statusFromApi = (value: ApiVideo['status']): VideoStatus => ({ building: 'Building', ready: 'Ready', stopped: 'Stopped', failed: 'Failed', waiting_review: 'Waiting review' })[value] as VideoStatus
 const mapSkill = (skill: ApiSkill): Skill => ({ id: skill.id, name: skill.name, body: skill.instructions, description: skill.description })
-const mapStyle = (style: ApiStyle): Style => ({ id: style.id, name: style.name, skillId: style.skill_id, visibility: style.visibility === 'everyone' ? 'Everyone' : 'Private', owner: style.owner_id === 'local-user' ? 'You' : style.owner_id, favorite: style.favorite, builtIn: style.needs_definition, needsDefinition: style.needs_definition })
+// Earlier builds installed these fixed records. Keep them for existing references;
+// replacing their skill increments the version and makes them a saved user style.
+const legacyPresetIds = new Set(['style-illustrated-storyboard', 'style-zach-d-films', 'style-rick-clips'])
+const isUntouchedPreset = (style: Pick<ApiStyle, 'id' | 'version'>) => legacyPresetIds.has(style.id) && style.version === 1
+const mapStyle = (style: ApiStyle): Style => ({ id: style.id, name: style.name, skillId: style.skill_id, visibility: style.visibility === 'everyone' ? 'Everyone' : 'Private', owner: style.owner_id === 'local-user' ? 'You' : style.owner_id, favorite: style.favorite, legacyPreset: isUntouchedPreset(style), needsDefinition: style.needs_definition, importedFrom: style.imported_from })
 const mapVideo = (video: ApiVideo): Video => ({ id: video.id, title: video.title, styleName: video.style_name_snapshot, skillSnapshot: video.skill_instructions_snapshot, format: formatFromApi(video.video_format), status: statusFromApi(video.status), channel: video.channel, prompt: video.prompt, created: new Date(video.created_at).toLocaleString(), runId: video.run_id, routineId: video.routine_id, duration: video.duration_seconds, outputUrl: video.output_url, thumbnailUrl: video.thumbnail_url, scenes: video.scenes ?? [] })
 const mapRun = (run: WorkflowRun) => run
 const providerFromCapabilities = (capabilities?: Bootstrap['capabilities']): AgentProviderStatus => {
@@ -79,7 +84,7 @@ function App() {
   const [selectedRun, setSelectedRun] = useState<WorkflowRun | null>(null)
   const [selectedStageId, setSelectedStageId] = useState('')
   const [toast, setToast] = useState('')
-  const [modal, setModal] = useState<'new-style' | 'update-style' | 'new-routine' | 'export' | 'settings' | null>(null)
+  const [modal, setModal] = useState<'new-style' | 'update-style' | 'share-style' | 'import-style' | 'new-routine' | 'export' | 'settings' | null>(null)
   const [selectedRoutineId, setSelectedRoutineId] = useState('')
   const [activeStyleId, setActiveStyleId] = useState('')
   const [format, setFormat] = useState<Format>('Short')
@@ -98,10 +103,17 @@ function App() {
   const [sceneDraftsByVideo, setSceneDraftsByVideo] = useState<Record<string, Scene[]>>({})
   const [agentPanel, setAgentPanel] = useState(true)
   const [stylePrefill, setStylePrefill] = useState<{ name: string; instructions: string } | null>(null)
+  const [routineStyleDialogOpen, setRoutineStyleDialogOpen] = useState(false)
+  const [addedRoutineStyleId, setAddedRoutineStyleId] = useState('')
+  const [styleTransferError, setStyleTransferError] = useState('')
+  const [importFileText, setImportFileText] = useState('')
+  const [importPreview, setImportPreview] = useState<PortableStyleFile | null>(null)
 
   const skills = useMemo<Skill[]>(() => catalog?.skills.map(mapSkill) ?? [], [catalog])
-  const styles = useMemo<Style[]>(() => catalog?.styles.map(mapStyle) ?? [], [catalog])
+  const allStyles = useMemo<Style[]>(() => catalog?.styles.map(mapStyle) ?? [], [catalog])
+  const styles = useMemo(() => allStyles.filter(style => !style.legacyPreset), [allStyles])
   const routines = useMemo<Routine[]>(() => catalog?.routines.map(routine => ({ id: routine.id, name: routine.name, styleId: routine.style_id, format: formatFromApi(routine.video_format), review: reviewFromApi[routine.review_mode], channel: routine.channel, prompt: routine.prompt, durationSeconds: routine.duration_seconds, ideas: routine.ideas, schedule: routine.schedule, spaces: routine.spaces ?? [], scheduleError: routine.scheduler_error, nextIdeaIndex: routine.idea_cursor, lastRunAt: routine.last_run_at })) ?? [], [catalog])
+  const routineStyles = allStyles.filter(style => !style.legacyPreset || style.id === routines.find(routine => routine.id === selectedRoutineId)?.styleId)
   const videos = useMemo<Video[]>(() => catalog?.videos.map(mapVideo) ?? [], [catalog])
   const agentProvider = providerFromCapabilities(catalog?.capabilities)
   const refresh = useCallback(async (initial = false) => {
@@ -112,7 +124,7 @@ function App() {
       setSelectedRun(current => current ? result.runs.find(run => run.id === current.id) ?? current : null)
       setLoadError('')
       if (initial) {
-        const readyStyle = result.styles.find(style => !style.needs_definition)
+        const readyStyle = result.styles.find(style => !isUntouchedPreset(style) && !style.needs_definition)
         if (readyStyle) setActiveStyleId(current => current || readyStyle.id)
       }
     } catch (error) {
@@ -127,7 +139,7 @@ function App() {
     return () => window.clearTimeout(request)
   }, [refresh])
   useEffect(() => {
-    const activeRun = runs.some(run => run.state === 'queued' || run.state === 'running' || run.state === 'waiting_review')
+    const activeRun = runs.some(run => run.state === 'queued' || run.state === 'running' || run.state === 'waiting_review' || run.state === 'waiting_agent')
     const scheduled = routines.some(routine => routine.schedule.enabled)
     if (!activeRun && !scheduled) return
     const timer = window.setInterval(() => { void refresh() }, activeRun ? 1250 : 5000)
@@ -141,6 +153,15 @@ function App() {
     return tabMatch && (channelFilter === 'All channels' || video.channel === channelFilter) && (styleFilter === 'All styles' || video.styleName === styleFilter) && video.title.toLowerCase().includes(videoSearch.toLowerCase())
   }), [videos, videoTab, channelFilter, styleFilter, videoSearch])
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3200) }
+  function openAddStyle(fromRoutine = false) {
+    setStylePrefill(null)
+    if (fromRoutine) setRoutineStyleDialogOpen(true)
+    else setModal('new-style')
+  }
+  function closeAddStyle() {
+    if (routineStyleDialogOpen) setRoutineStyleDialogOpen(false)
+    else setModal(null)
+  }
 
   async function startProduction(event: FormEvent) {
     event.preventDefault()
@@ -186,7 +207,12 @@ function App() {
       const style = await api.createStyle({ name, skill_id: skill.id, visibility: form.get('visibility') === 'Everyone' ? 'everyone' : 'private' })
       setStylePrefill(null)
       setActiveStyleId(style.id)
-      setModal(null)
+      setStyleQuery('')
+      setOnlyFavorites(false)
+      if (routineStyleDialogOpen) {
+        setAddedRoutineStyleId(style.id)
+        setRoutineStyleDialogOpen(false)
+      } else setModal(null)
       await refresh()
       notify(`“${name}” saved as a style.`)
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not save this style.') }
@@ -213,7 +239,7 @@ function App() {
 
   async function saveRoutine(values: RoutineSetupValues) {
     const editingRoutine = routines.find(routine => routine.id === selectedRoutineId)
-    const style = styles.find(item => item.id === values.style_id)
+    const style = allStyles.find(item => item.id === values.style_id)
     if (!style || style.needsDefinition) { notify('Choose a style with a saved skill.'); return }
     setBusy(true)
     try {
@@ -234,6 +260,60 @@ function App() {
     catch (error) { notify(error instanceof Error ? error.message : 'Could not update favorite.') }
   }
   function openUpdate(style: Style) { setSelectedStyleId(style.id); setModal('update-style') }
+  function openShareStyle(style: Style) { setSelectedStyleId(style.id); setStyleTransferError(''); setModal('share-style') }
+  function openImportStyle() { setImportFileText(''); setImportPreview(null); setStyleTransferError(''); setModal('import-style') }
+  async function readImportFile(file?: File) {
+    setImportFileText(''); setImportPreview(null); setStyleTransferError('')
+    if (!file) return
+    if (file.size > PORTABLE_STYLE_MAX_BYTES) { setStyleTransferError('Choose a CubeRize style file that is 256 KB or smaller.'); return }
+    try {
+      const text = await file.text()
+      const parsed = JSON.parse(text.replace(/^\uFEFF/, '')) as Partial<PortableStyleFile> | null
+      if (!parsed || parsed.format !== 'cuberize-style' || parsed.format_version !== 1 || parsed.shared_with !== 'everyone'
+        || typeof parsed.style?.name !== 'string' || !parsed.style.name.trim() || parsed.style.name.length > 120
+        || typeof parsed.skill?.name !== 'string' || !parsed.skill.name.trim() || parsed.skill.name.length > 120
+        || typeof parsed.skill?.instructions !== 'string' || !parsed.skill.instructions.trim() || parsed.skill.instructions.length > 40000
+        || typeof parsed.provenance?.style_name !== 'string' || typeof parsed.provenance?.style_version !== 'number') {
+        throw new Error('Choose a version 1 CubeRize style export with a style name and skill instructions.')
+      }
+      setImportFileText(text); setImportPreview(parsed as PortableStyleFile)
+    } catch (cause) { setStyleTransferError(cause instanceof SyntaxError ? 'This file is not valid JSON. Choose a CubeRize style export.' : cause instanceof Error ? cause.message : 'Could not read this style file.') }
+  }
+  async function importStyleFile() {
+    if (busy || !importFileText || !importPreview) return
+    setBusy(true); setStyleTransferError('')
+    try {
+      const style = await api.importStyle(importFileText)
+      setActiveStyleId(style.id); setStyleQuery(''); setOnlyFavorites(false)
+      await refresh(); setModal(null)
+      notify(`“${style.name}” imported as your private, editable style.`)
+    } catch (cause) { setStyleTransferError(cause instanceof Error ? cause.message : 'Could not import this style file.') }
+    finally { setBusy(false) }
+  }
+  async function shareStyleFile() {
+    const style = styles.find(item => item.id === selectedStyleId)
+    if (busy || !style || style.owner !== 'You') return
+    setBusy(true); setStyleTransferError('')
+    try {
+      if (style.visibility === 'Private') { await api.patchStyle(style.id, { visibility: 'everyone' }); await refresh() }
+      const bundle = await api.exportStyle(style.id)
+      const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url; link.download = `${style.name.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60) || 'style'}.cuberize-style.json`
+      document.body.appendChild(link); link.click(); link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setModal(null); notify('Style file downloaded. Send it to anyone to import into CubeRize.')
+    } catch (cause) { setStyleTransferError(cause instanceof Error ? cause.message : 'Could not export this style.') }
+    finally { setBusy(false) }
+  }
+  async function makeStylePrivate() {
+    if (busy) return
+    setBusy(true); setStyleTransferError('')
+    try { await api.patchStyle(selectedStyleId, { visibility: 'private' }); await refresh(); setModal(null); notify('Style is private. Previously shared files remain usable.') }
+    catch (cause) { setStyleTransferError(cause instanceof Error ? cause.message : 'Could not change style visibility.') }
+    finally { setBusy(false) }
+  }
+  const sharingStyle = styles.find(item => item.id === selectedStyleId)
   const editorVideo = videos.find(video => video.id === editorVideoId)
   const isFineTuning = editorVideo?.status === 'Ready' && fineTuneVideoId === editorVideo.id
   const sceneDrafts = editorVideo ? sceneDraftsByVideo[editorVideo.id] ?? editorVideo.scenes : []
@@ -246,10 +326,10 @@ function App() {
     })
   }
   const editorRun = editorVideo ? runs.find(run => run.id === editorVideo.runId) : selectedRun
-  const canGuideRun = Boolean(editorRun && ['queued', 'running', 'waiting_review'].includes(editorRun.state) && editorRun.stages.some(stage => ['script', 'storyboard', 'visuals'].includes(stage.id) && stage.state === 'queued'))
+  const canGuideRun = Boolean(editorRun && ['queued', 'running', 'waiting_review', 'waiting_agent'].includes(editorRun.state) && editorRun.stages.some(stage => ['script', 'storyboard', 'visuals'].includes(stage.id) && stage.state === 'queued'))
 
   async function openRoutine(routine: Routine) {
-    const style = styles.find(item => item.id === routine.styleId)
+    const style = allStyles.find(item => item.id === routine.styleId)
     if (!style || style.needsDefinition) { notify('This routine’s style needs a saved skill before it can run.'); return }
     try {
       const run = await api.runRoutine(routine.id)
@@ -330,27 +410,34 @@ function App() {
             {screen === 'make' && <div className="create-layout"><div className="create-column"><form onSubmit={startProduction}>
               <section className="panel prompt-panel"><div className="panel-head"><div><span className="step-index">01</span><h2>Write the narration or script</h2></div><span className="optional-label">Required</span></div><textarea className="prompt-input" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Write the narration you want in the video..." rows={4} required maxLength={12000}/><div className="prompt-bottom"><span><Icon name="spark" size={15}/> The local renderer visualizes the supplied words</span><span>{prompt.length}/12000</span></div>
               <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">02</span><h2>Choose a video format</h2></div></div><div className="format-options"><FormatCard value="Short" current={format} icon="▶" title="Short-form" detail="Vertical · quick story" onClick={() => setFormat('Short')}/><FormatCard value="Long" current={format} icon="▱" title="Long-form" detail="Widescreen · full story" onClick={() => setFormat('Long')}/></div>
-              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">03</span><h2>Pick a style</h2></div></div><ComposerStylePicker styles={styles} selectedId={activeStyleId} onSelect={setActiveStyleId}/>
+              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">03</span><h2>Pick a style</h2></div></div><ComposerStylePicker styles={styles} selectedId={activeStyle?.id ?? ''} onSelect={setActiveStyleId} onAddStyle={() => openAddStyle()}/>
               <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">04</span><h2>Set target duration</h2></div></div><label className="field-label duration-field">Seconds<input type="number" min={8} max={format === 'Short' ? 180 : 1800} value={duration} onChange={e => setDuration(Math.max(8, Math.min(Number(e.target.value), format === 'Short' ? 180 : 1800)))}/><small>{format === 'Short' ? '8–180 seconds' : '8–1,800 seconds'}</small></label>
               <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">05</span><h2>Choose review checkpoints</h2></div></div><ReviewChoices value={review} onChange={setReview}/>
-              <button className="more-options" type="button" onClick={() => setScreen('references')}><Icon name="plus" size={16}/><span>References <small>Reference video processing is not connected</small></span><Icon name="chevron" size={15}/></button>
+              <button className="more-options" type="button" onClick={() => setScreen('references')}><Icon name="plus" size={16}/><span>References <small>Inspect reference videos and save a skill</small></span><Icon name="chevron" size={15}/></button>
               <div className="submit-row"><span className="privacy-note"><span className="green-dot"/> {agentProvider.configured ? 'Model agents · local rendering' : 'Offline agents · local rendering'}</span><button className="primary-button" type="submit" disabled={busy || !activeStyle || activeStyle.needsDefinition}><Icon name="spark" size={16}/> {busy ? 'Starting…' : 'Start creating'} <Icon name="chevron" size={15}/></button></div>
               </section></form>
-              <div className="bottom-note"><Icon name="book" size={16}/><span>Style characteristics are user-defined. Zach D Films and Rick Clips are included as names only.</span></div>
-            </div><div className="right-rail"><div className="rail-card selected-style-card"><div className="rail-card-head"><h3>Selected style</h3><button className="dots-button" onClick={() => setScreen('styles')}><Icon name="more"/></button></div><div className="selected-style-preview"><span className="preview-art"><span>{activeStyle?.name.slice(0, 1) ?? 'C'}</span></span><b>{activeStyle?.name ?? 'Choose a style'}</b><span className="style-meta-tag">{activeSkill ? 'Saved skill' : 'Needs a skill definition'}</span></div><p className="style-undefined">{activeSkill?.body ?? 'No skill is attached yet. Add a saved skill to define this style.'}</p>{activeStyle && activeStyle.owner === 'You' && <button className="update-inline" onClick={() => openUpdate(activeStyle)}>Update skill <Icon name="edit" size={14}/></button>}</div>
+              <div className="bottom-note"><Icon name="book" size={16}/><span>Your styles define the visual direction. Add a style with your own skill instructions.</span></div>
+            </div><div className="right-rail">{activeStyle ? <div className="rail-card selected-style-card"><div className="rail-card-head"><h3>Selected style</h3><button className="dots-button" onClick={() => setScreen('styles')}><Icon name="more"/></button></div><div className="selected-style-preview"><span className="preview-art"><span>{activeStyle?.name.slice(0, 1) ?? 'C'}</span></span><b>{activeStyle?.name ?? 'Choose a style'}</b><span className="style-meta-tag">{activeSkill ? 'Saved skill' : 'Needs a skill definition'}</span></div><p className="style-undefined">{activeSkill?.body ?? 'No skill is attached yet. Add a saved skill to define this style.'}</p>{activeStyle && activeStyle.owner === 'You' && <button className="update-inline" onClick={() => openUpdate(activeStyle)}>Update skill <Icon name="edit" size={14}/></button>}</div> : <div className="rail-card selected-style-card"><div className="rail-card-head"><h3>Your style</h3></div><p className="style-undefined">Save your skill instructions as a style for videos and routines.</p><button type="button" className="quiet-button" onClick={() => openAddStyle()}>Add style</button></div>}
               <AgentPreview agents={agentRoles} provider={agentProvider} onOpen={() => setScreen('agents')}/>
-              <div className="rail-card routine-rail"><div className="rail-card-head"><h3>Your routines</h3><button className="text-link" onClick={() => setScreen('routines')}>View all</button></div>{routines.slice(0, 2).map(routine => <RoutineMini key={routine.id} routine={routine} styles={styles} onClick={() => setScreen('routines')}/>)}</div>
+              <div className="rail-card routine-rail"><div className="rail-card-head"><h3>Your routines</h3><button className="text-link" onClick={() => setScreen('routines')}>View all</button></div>{routines.slice(0, 2).map(routine => <RoutineMini key={routine.id} routine={routine} styles={allStyles} onClick={() => setScreen('routines')}/>)}</div>
             </div></div>}
 
             {(screen === 'analyse' || screen === 'references') && <AnalysePage onAttach={(blueprint, title) => { setStylePrefill({ name: title.slice(0, 120), instructions: blueprint }); setModal('new-style') }}/>}
           </>}
           </>}
 
-          {screen === 'styles' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">STYLE LIBRARY</span><h1>Make it yours.</h1><p>Save skills as reusable styles for videos and routines.</p></div><button className="primary-button" onClick={() => { setStylePrefill(null); setModal('new-style') }}><Icon name="plus" size={17}/> Save a skill as style</button></div><div className="library-toolbar"><label className="search-field"><Icon name="search" size={17}/><input value={styleQuery} onChange={e => setStyleQuery(e.target.value)} placeholder="Search styles"/></label><button className={`filter-button ${onlyFavorites ? 'filter-active' : ''}`} onClick={() => setOnlyFavorites(!onlyFavorites)}><Icon name="star" size={15}/> Favorites</button><span className="result-count">{filteredStyles.length} styles</span></div><div className="style-grid">{filteredStyles.map(style => <StyleCard key={style.id} style={style} skill={skills.find(item => item.id === style.skillId)} onFavorite={() => toggleFavorite(style.id)} onUpdate={() => openUpdate(style)} onUse={() => { setActiveStyleId(style.id); setScreen('make') }}/>)}</div><div className="library-footnote"><Icon name="book" size={16}/><span>Public styles are available to everyone on this shared instance. Private styles are limited to this local workspace until accounts are configured.</span></div></section>}
+          {screen === 'styles' && <section className="library-screen">
+            <div className="page-heading"><div><span className="eyebrow">STYLE LIBRARY</span><h1>Make it yours.</h1><p>Save skills as reusable styles for videos and routines.</p></div><div className="style-library-actions"><button className="quiet-button" onClick={openImportStyle}><Icon name="upload" size={16}/> Import style file</button><button className="primary-button" onClick={() => openAddStyle()}><Icon name="plus" size={17}/> Add style</button></div></div>
+            <p className="style-transfer-note">Share a style by downloading its file and sending it to anyone. Import creates your own private copy. No account or online library is needed.</p>
+            {styles.length > 0 && <div className="library-toolbar"><label className="search-field"><Icon name="search" size={17}/><input value={styleQuery} onChange={e => setStyleQuery(e.target.value)} placeholder="Search styles"/></label><button className={`filter-button ${onlyFavorites ? 'filter-active' : ''}`} onClick={() => setOnlyFavorites(!onlyFavorites)}><Icon name="star" size={15}/> Favorites</button><span className="result-count">{filteredStyles.length} styles</span></div>}
+            <div className="style-grid">{filteredStyles.map(style => <StyleCard key={style.id} style={style} skill={skills.find(item => item.id === style.skillId)} onFavorite={() => toggleFavorite(style.id)} onUpdate={() => openUpdate(style)} onShare={() => openShareStyle(style)} onUse={() => { setActiveStyleId(style.id); setScreen('make') }}/>)}</div>
+            {!styles.length ? <EmptyState title="No styles yet" detail="Add a style with your own skill instructions, then use it in videos and routines." action="Add style" onClick={() => openAddStyle()}/> : !filteredStyles.length && <EmptyState title="No styles match these filters" detail="Try another search or clear your filters." action="Clear filters" onClick={() => { setStyleQuery(''); setOnlyFavorites(false) }}/>}
+            {styles.length > 0 && <div className="library-footnote"><Icon name="book" size={16}/><span>Share with everyone by downloading a style file. Imported copies are private and editable; making the original private cannot recall files already shared.</span></div>}
+          </section>}
 
           {screen === 'videos' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">VIDEO LIBRARY</span><h1>Your videos.</h1><p>See what’s in progress and open a video to fine-tune it.</p></div><button className="primary-button" onClick={() => setScreen('make')}><Icon name="plus" size={17}/> New video</button></div><div className="library-toolbar video-toolbar"><div className="segmented">{(['All', 'Building', 'Done'] as const).map(tab => <button key={tab} className={videoTab === tab ? 'active-segment' : ''} onClick={() => setVideoTab(tab)}>{tab}{tab === 'Building' && <span className="tab-count">{videos.filter(v => v.status === 'Building' || v.status === 'Waiting review').length}</span>}</button>)}</div><label className="search-field" id="video-search"><Icon name="search" size={17}/><input id="video-search-input" value={videoSearch} onChange={e => setVideoSearch(e.target.value)} placeholder="Search videos"/></label><select className="select-filter" value={channelFilter} onChange={e => setChannelFilter(e.target.value)}><option>All channels</option>{Array.from(new Set(videos.map(v => v.channel))).map(c => <option key={c}>{c}</option>)}</select><select className="select-filter" value={styleFilter} onChange={e => setStyleFilter(e.target.value)}><option>All styles</option>{Array.from(new Set(videos.map(v => v.styleName))).map(s => <option key={s}>{s}</option>)}</select></div><div className="video-grid">{filteredVideos.map((video, index) => <VideoCard key={video.id} video={video} index={index} onOpen={() => { setEditorVideoId(video.id); setFineTuneVideoId(''); setSelectedRun(runs.find(run => run.id === video.runId) ?? null); setScreen('editor') }} onFineTune={() => { setEditorVideoId(video.id); setFineTuneVideoId(video.id); setSelectedRun(runs.find(run => run.id === video.runId) ?? null); setScreen('editor') }} onStop={() => stopProduction(video.id)} onExport={() => { setEditorVideoId(video.id); setModal('export') }}/>)}</div>{!filteredVideos.length && <EmptyState title="No videos match these filters" detail="Try a different filter or start a new video." action="Create a video" onClick={() => setScreen('make')}/>}</section>}
 
-          {screen === 'routines' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">RUN IT ON ITS OWN</span><h1>Routines.</h1><p>Plan an idea queue, style and local schedule; follow each routine’s videos in one workspace.</p></div><button className="primary-button" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}><Icon name="plus" size={17}/> Set up a routine</button></div>{routines.length === 0 ? <EmptyState title="No routines yet" detail="Create a routine from an idea list, saved style and schedule." action="Set up a routine" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}/> : selectedRoutineId && routines.some(routine => routine.id === selectedRoutineId) ? <RoutineWorkspace routine={routines.find(routine => routine.id === selectedRoutineId)!} routines={routines} styleName={styles.find(style => style.id === routines.find(routine => routine.id === selectedRoutineId)?.styleId)?.name} videos={videos} onSelectRoutine={setSelectedRoutineId} onEdit={() => setModal('new-routine')} onRun={() => { const routine = routines.find(item => item.id === selectedRoutineId); if (routine) void openRoutine(routine) }} onRunPrompt={idea => void makeRoutinePrompt(selectedRoutineId, idea)} onVideo={videoId => { setEditorVideoId(videoId); const video = videos.find(item => item.id === videoId); setSelectedRun(runs.find(run => run.id === video?.runId) ?? null); setScreen('editor') }}/> : <><div className="routine-grid">{routines.map(routine => <RoutineCard key={routine.id} routine={routine} style={styles.find(style => style.id === routine.styleId)} onOpen={() => setSelectedRoutineId(routine.id)} onRun={() => void openRoutine(routine)}/>)}</div><div className="library-footnote"><Icon name="spark" size={16}/><span>Updating a style’s skill changes future routine videos. Existing videos keep their saved skill snapshot. A finite idea list stops when every idea has been used.</span></div></>}</section>}
+          {screen === 'routines' && <section className="library-screen"><div className="page-heading"><div><span className="eyebrow">RUN IT ON ITS OWN</span><h1>Routines.</h1><p>Plan an idea queue, style and local schedule; follow each routine’s videos in one workspace.</p></div><button className="primary-button" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}><Icon name="plus" size={17}/> Set up a routine</button></div>{routines.length === 0 ? <EmptyState title="No routines yet" detail="Create a routine from an idea list, saved style and schedule." action="Set up a routine" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}/> : selectedRoutineId && routines.some(routine => routine.id === selectedRoutineId) ? <RoutineWorkspace routine={routines.find(routine => routine.id === selectedRoutineId)!} routines={routines} styleName={allStyles.find(style => style.id === routines.find(routine => routine.id === selectedRoutineId)?.styleId)?.name} videos={videos} onSelectRoutine={setSelectedRoutineId} onEdit={() => setModal('new-routine')} onRun={() => { const routine = routines.find(item => item.id === selectedRoutineId); if (routine) void openRoutine(routine) }} onRunPrompt={idea => void makeRoutinePrompt(selectedRoutineId, idea)} onVideo={videoId => { setEditorVideoId(videoId); const video = videos.find(item => item.id === videoId); setSelectedRun(runs.find(run => run.id === video?.runId) ?? null); setScreen('editor') }}/> : <><div className="routine-grid">{routines.map(routine => <RoutineCard key={routine.id} routine={routine} style={allStyles.find(style => style.id === routine.styleId)} onOpen={() => setSelectedRoutineId(routine.id)} onRun={() => void openRoutine(routine)}/>)}</div><div className="library-footnote"><Icon name="spark" size={16}/><span>Updating a style’s skill changes future routine videos. Existing videos keep their saved skill snapshot. A finite idea list stops when every idea has been used.</span></div></>}</section>}
 
           {screen === 'agents' && <AgentSetupPage capabilities={catalog?.capabilities ?? {}} provider={agentProvider} run={runs.find(run => ['queued', 'running', 'waiting_review'].includes(run.state)) ?? selectedRun} onBack={() => setScreen('make')}/>}
 
@@ -382,15 +469,31 @@ function App() {
                 <div className="rail-card snapshot-card"><h3>Style snapshot</h3><b>{editorVideo.styleName}</b><p>{editorVideo.skillSnapshot}</p><span className="immutable-tag"><Icon name="check" size={13}/> Saved with this video</span></div>
               </aside>
             </div>
-            {editorRun && <RunGuidance runId={editorRun.id} messages={editorRun.guidance ?? []} canSend={canGuideRun} modelConnected={agentProvider.configured === true} onSaved={() => void refresh()}/>}
+            {editorRun && <RunGuidance runId={editorRun.id} messages={editorRun.guidance ?? []} canSend={canGuideRun} modelConnected={agentProvider.configured === true || editorRun.agent_mode === 'assistant'} onSaved={() => void refresh()}/>}
           </section>}
         </div>
       </main>
       {toast && <div className="toast"><span className="toast-check"><Icon name="check" size={15}/></span>{toast}</div>}
       {modal === 'settings' && <Modal title="AI agent connection" subtitle="Connect the model used by your video agents." onClose={() => setModal(null)}><AgentConnectionPanel provider={agentProvider} onChanged={() => refresh()}/></Modal>}
-      {modal === 'new-style' && <Modal title="Save a skill as a style" subtitle="A saved skill will appear in the style picker." onClose={() => setModal(null)}><form className="modal-form" onSubmit={saveNewStyle}><label>Style name<input name="name" required maxLength={120} defaultValue={stylePrefill?.name ?? ''} placeholder="Give this style a name"/></label><label>Skill name<input name="skillName" required maxLength={120} defaultValue={stylePrefill?.name ?? ''} placeholder="Name the skill"/></label><label>Skill instructions<textarea name="body" required maxLength={40000} rows={4} defaultValue={stylePrefill?.instructions ?? ''} placeholder="Write the skill instructions..."/></label><label>Visibility<select name="visibility"><option>Private</option><option>Everyone</option></select></label><p className="form-hint">Everyone makes this style available on this shared installation. The creator alone can replace its skill.</p><div className="modal-actions"><button type="button" className="quiet-button" onClick={() => setModal(null)}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save style'}</button></div></form></Modal>}
+      {modal === 'share-style' && sharingStyle && <Modal title="Share style with everyone" subtitle={sharingStyle.name} onClose={() => { if (!busy) setModal(null) }}><div className="modal-form">
+        <p>Download a file containing this style’s name and complete skill instructions. Anyone with the file can import, edit, and share their own copy.</p>
+        <div className="impact-note"><Icon name="link" size={16}/><p><b>Shared files cannot be revoked.</b><br/>Making your style private later does not remove files or copies people already have. Future changes stay on this device until you share a new file.</p></div>
+        <p className="form-hint">Sharing marks your style as Everyone on this installation. Only you can change this original style or export its file.</p>
+        {sharingStyle.importedFrom && <p className="form-hint">This is your copy imported from “{sharingStyle.importedFrom.style_name}” v{sharingStyle.importedFrom.style_version}. Exporting shares your current copy.</p>}
+        {styleTransferError && <p className="style-transfer-error" role="alert">{styleTransferError}</p>}
+        <div className="modal-actions">{sharingStyle.visibility === 'Everyone' && <button type="button" className="quiet-button" onClick={() => void makeStylePrivate()} disabled={busy}>Make private</button>}<button type="button" className="quiet-button" onClick={() => setModal(null)} disabled={busy}>Cancel</button><button type="button" className="primary-button" onClick={() => void shareStyleFile()} disabled={busy || sharingStyle.needsDefinition || !sharingStyle.skillId}>{busy ? 'Preparing…' : sharingStyle.visibility === 'Private' ? 'Share with everyone & download' : 'Download shared style file'}</button></div>
+      </div></Modal>}
+      {modal === 'import-style' && <Modal title="Import a style file" subtitle="Add a private, editable copy to your local library." onClose={() => { if (!busy) setModal(null) }}><div className="modal-form">
+        <label>CubeRize style file<input type="file" accept=".json,application/json" disabled={busy} onChange={event => void readImportFile(event.target.files?.[0])}/></label>
+        <p className="form-hint">Choose a .cuberize-style.json file, up to 256 KB. Review the instructions before using the style in a video.</p>
+        {importPreview && <section className="style-import-preview"><b>{importPreview.style.name}</b><small>Skill: {importPreview.skill.name}</small><p>File origin: “{importPreview.provenance.style_name}” v{importPreview.provenance.style_version}. Origin labels come from the file.</p><pre>{importPreview.skill.instructions}</pre></section>}
+        <p className="form-hint">Import adds new style and skill records. Existing styles, routines, and videos keep their saved settings.</p>
+        {styleTransferError && <p className="style-transfer-error" role="alert">{styleTransferError}</p>}
+        <div className="modal-actions"><button type="button" className="quiet-button" onClick={() => setModal(null)} disabled={busy}>Cancel</button><button type="button" className="primary-button" onClick={() => void importStyleFile()} disabled={busy || !importPreview}>{busy ? 'Importing…' : 'Import private copy'}</button></div>
+      </div></Modal>}
       {modal === 'update-style' && <Modal title="Update saved style" subtitle="Choose another saved skill to replace its current skill." onClose={() => setModal(null)}><form className="modal-form" onSubmit={updateStyle}><div className="replacement-summary"><span className="style-icon-square"><Icon name="layers"/></span><div><small>Updating</small><b>{styles.find(item => item.id === selectedStyleId)?.name}</b></div></div><label>Replace with<select name="replacement" required defaultValue=""><option value="" disabled>Choose another saved skill</option>{skills.filter(skill => skill.id !== styles.find(item => item.id === selectedStyleId)?.skillId).map(skill => <option value={skill.id} key={skill.id}>{skill.name}</option>)}</select></label><div className="impact-note"><Icon name="repeat" size={16}/><p><b>Routines use the replacement on future runs.</b><br/>Existing videos keep their skill snapshots.</p></div><div className="modal-actions"><button type="button" className="quiet-button" onClick={() => setModal(null)}>Cancel</button><button className="primary-button" type="submit" disabled={busy || !skills.some(skill => skill.id !== styles.find(item => item.id === selectedStyleId)?.skillId)}>{busy ? 'Updating…' : 'Replace skill'}</button></div></form></Modal>}
-      {modal === 'new-routine' && <Modal title={routines.some(routine => routine.id === selectedRoutineId) ? 'Edit routine' : 'Set up a routine'} subtitle="Choose a saved style, add ideas, then set the days and local time." onClose={() => setModal(null)}><RoutineSetup styles={styles} initial={routines.find(routine => routine.id === selectedRoutineId) ? { name: routines.find(routine => routine.id === selectedRoutineId)!.name, style_id: routines.find(routine => routine.id === selectedRoutineId)!.styleId, video_format: routines.find(routine => routine.id === selectedRoutineId)!.format.toLowerCase() as 'short' | 'long', duration_seconds: routines.find(routine => routine.id === selectedRoutineId)!.durationSeconds, prompt: routines.find(routine => routine.id === selectedRoutineId)!.prompt, review_mode: reviewToApi[routines.find(routine => routine.id === selectedRoutineId)!.review], ideas: routines.find(routine => routine.id === selectedRoutineId)!.ideas, schedule: routines.find(routine => routine.id === selectedRoutineId)!.schedule, channel: routines.find(routine => routine.id === selectedRoutineId)!.channel, spaces: routines.find(routine => routine.id === selectedRoutineId)!.spaces } : { style_id: activeStyleId, video_format: format.toLowerCase() as 'short' | 'long', review_mode: reviewToApi[review] }} busy={busy} onSave={saveRoutine} onCancel={() => setModal(null)}/></Modal>}
+      {modal === 'new-routine' && <div hidden={routineStyleDialogOpen}><Modal title={routines.some(routine => routine.id === selectedRoutineId) ? 'Edit routine' : 'Set up a routine'} subtitle="Choose a saved style, add ideas, then set the days and local time." onClose={() => setModal(null)}><RoutineSetup styles={routineStyles} onAddStyle={() => openAddStyle(true)} addedStyleId={addedRoutineStyleId} initial={routines.find(routine => routine.id === selectedRoutineId) ? { name: routines.find(routine => routine.id === selectedRoutineId)!.name, style_id: routines.find(routine => routine.id === selectedRoutineId)!.styleId, video_format: routines.find(routine => routine.id === selectedRoutineId)!.format.toLowerCase() as 'short' | 'long', duration_seconds: routines.find(routine => routine.id === selectedRoutineId)!.durationSeconds, prompt: routines.find(routine => routine.id === selectedRoutineId)!.prompt, review_mode: reviewToApi[routines.find(routine => routine.id === selectedRoutineId)!.review], ideas: routines.find(routine => routine.id === selectedRoutineId)!.ideas, schedule: routines.find(routine => routine.id === selectedRoutineId)!.schedule, channel: routines.find(routine => routine.id === selectedRoutineId)!.channel, spaces: routines.find(routine => routine.id === selectedRoutineId)!.spaces } : { style_id: activeStyleId, video_format: format.toLowerCase() as 'short' | 'long', review_mode: reviewToApi[review] }} busy={busy} onSave={saveRoutine} onCancel={() => setModal(null)}/></Modal></div>}
+      {(modal === 'new-style' || routineStyleDialogOpen) && <Modal title="Add style" subtitle="A saved skill will appear in the style picker." onClose={closeAddStyle}><form className="modal-form" onSubmit={saveNewStyle}><label>Style name<input name="name" required maxLength={120} defaultValue={stylePrefill?.name ?? ''} placeholder="Give this style a name"/></label><label>Skill name<input name="skillName" required maxLength={120} defaultValue={stylePrefill?.name ?? ''} placeholder="Name the skill"/></label><label>Skill instructions<textarea name="body" required maxLength={40000} rows={4} defaultValue={stylePrefill?.instructions ?? ''} placeholder="Write the skill instructions..."/></label><label>Visibility<select name="visibility"><option>Private</option><option>Everyone</option></select></label><p className="form-hint">Everyone allows sharing. After saving, choose Share in Styles to download a portable file. Anyone with a shared file can keep and edit a copy; files cannot be revoked. Only the creator can replace this original style’s skill.</p><div className="modal-actions"><button type="button" className="quiet-button" onClick={closeAddStyle}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save style'}</button></div></form></Modal>}
       {modal === 'export' && editorVideo && <Modal title="Export video" subtitle="Choose a format and the files to include." onClose={() => setModal(null)}><ExportPanel video={editorVideo} onClose={() => setModal(null)}/></Modal>}
     </div>
   )
@@ -429,7 +532,7 @@ function ModelChooser({ provider, onManage, onChanged }: { provider: AgentProvid
     try { localStorage.setItem('cuberize.favoriteModels', JSON.stringify(next)) } catch { /* Favorites remain available for this session. */ }
   }
   return <div className="model-chooser">
-    <button className="local-badge" onClick={() => void show()} aria-expanded={open} title={provider.configured ? 'Choose an AI model' : 'Connect an AI model'}><i/> {provider.configured ? provider.model ?? 'Choose model' : 'AI agent offline'}</button>
+    <button className="local-badge" onClick={() => void show()} aria-expanded={open} title={provider.configured ? 'Choose an AI model' : 'Connect an AI model'}><i/> {provider.configured ? provider.model ?? 'Choose model' : 'Built-in model offline'}</button>
     {open && <section className="model-popover" aria-label="Choose AI model"><header><b>Choose a model</b><button type="button" className="model-close" onClick={() => setOpen(false)} aria-label="Close">×</button></header><label className="model-search"><Icon name="search" size={14}/><input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search models"/></label><div className="model-list">{loading && !choices.length ? <p>Loading provider models…</p> : visible.length ? visible.map(model => <div className="model-option" key={model}><button type="button" className="model-name" onClick={() => void choose(model)} disabled={loading}><span>{model}</span><small>{model === provider.model ? 'Current model' : 'Select and verify'}</small></button><button type="button" className={`model-favorite ${favorites.includes(model) ? 'is-favorite' : ''}`} onClick={() => toggleFavorite(model)} aria-label={`${favorites.includes(model) ? 'Unfavorite' : 'Favorite'} ${model}`}>★</button></div>) : <p>{error || 'No matching models from this provider.'}</p>}</div>{error && choices.length > 0 && <p className="model-error" role="alert">{error}</p>}<p className="model-capability-note">Reasoning level and build-speed options depend on provider-specific features and are not available in the shared adapter.</p><button type="button" className="model-manage" onClick={() => { setOpen(false); onManage() }}>Manage agent connection →</button></section>}
   </div>
 }
@@ -454,17 +557,20 @@ function AgentPreview({ agents, provider, onOpen }: { agents: AgentDefinition[];
 function AgentSetupPage({ capabilities, provider, run, onBack }: { capabilities: Bootstrap['capabilities']; provider: AgentProviderStatus; run?: WorkflowRun | null; onBack: () => void }) {
   const ttsEngine = typeof capabilities.tts_engine === 'string' ? capabilities.tts_engine : null
   const renderer = typeof capabilities.renderer === 'string' ? capabilities.renderer : 'local storyboard renderer'
-  const modelDescription = provider.configured
+  const assistantRun = run?.agent_mode === 'assistant'
+  const modelDescription = assistantRun
+    ? 'The connected assistant authors Script Writer, Storyboard, and Visual Director through the local bridge. No built-in provider URL is needed.'
+    : provider.configured
     ? `Model-backed stages are enabled${provider.model ? ` · ${provider.model}` : ''}. Provider credentials remain on the server.`
     : 'No model provider is configured. Script and storyboard stages use the supplied narration; visuals use the local illustrator.'
   const activeStages = run?.stages ?? []
   return <section className="library-screen agent-setup-screen">
     <div className="page-heading agent-setup-heading"><div><span className="eyebrow">PRODUCTION WORKFLOW</span><h1>Six agents, one video.</h1><p>Follow the real stage order, see what each stage receives, and inspect any available handoff output.</p></div><button className="quiet-button" onClick={onBack}>Back to create</button></div>
-    <div className="agent-provider-card"><div><span className={`agent-provider-indicator ${provider.configured ? 'is-configured' : ''}`}/><div><span className="eyebrow">CURRENT CONFIGURATION</span><b>{provider.configured ? 'Model-backed planning' : 'Local fallback mode'}</b><p>{modelDescription}</p></div></div><div className="agent-runtime-facts"><span>{renderer}</span><span>{capabilities.ffmpeg === true ? 'FFmpeg ready' : 'FFmpeg unavailable'}</span><span>{capabilities.tts === true ? `System speech · ${ttsEngine ?? 'available'}` : 'No system speech detected · silent audio fallback'}</span></div></div>
+    <div className="agent-provider-card"><div><span className={`agent-provider-indicator ${provider.configured ? 'is-configured' : ''}`}/><div><span className="eyebrow">CURRENT CONFIGURATION</span><b>{assistantRun ? 'Assistant-authored planning' : provider.configured ? 'Model-backed planning' : 'Local fallback mode'}</b><p>{modelDescription}</p></div></div><div className="agent-runtime-facts"><span>{renderer}</span><span>{capabilities.ffmpeg === true ? 'FFmpeg ready' : 'FFmpeg unavailable'}</span><span>{capabilities.tts === true ? `System speech · ${ttsEngine ?? 'available'}` : 'No system speech detected · silent audio fallback'}</span></div></div>
     {run && <div className="agent-current-run"><b>Current run:</b> {run.title} <span className="agent-run-state">{run.state.replace('_', ' ')}</span></div>}
     <div className="agent-pipeline" aria-label="Agent stage sequence">{agentRoles.map((agent, index) => {
       const stage = activeStages.find(item => item.id === agent.id)
-      const stageMode = agent.usesModel ? provider.configured ? `Model${provider.model ? ` · ${provider.model}` : ''}` : 'Offline fallback' : agent.id === 'audio' ? capabilities.tts === true ? `Local · ${ttsEngine ?? 'system speech'}` : 'Local · no system speech' : 'Local renderer'
+      const stageMode = agent.usesModel ? assistantRun ? 'Connected assistant' : provider.configured ? `Model${provider.model ? ` · ${provider.model}` : ''}` : 'Offline fallback' : agent.id === 'audio' ? capabilities.tts === true ? `Local · ${ttsEngine ?? 'system speech'}` : 'Local · no system speech' : 'Local renderer'
       return <article className="agent-stage-card" key={agent.id}>
         <div className="agent-stage-heading"><span className="agent-stage-number">{String(index + 1).padStart(2, '0')}</span><div><span className="eyebrow">{stageMode}</span><h2>{agent.name}</h2><p>{agent.summary}</p></div><span className={`agent-stage-state ${stage?.state === 'complete' ? 'is-complete' : stage?.state === 'running' ? 'is-running' : ''}`}>{stage?.state.replace('_', ' ') ?? 'not started'}</span></div>
         <div className="agent-stage-io"><div><span>INPUT</span><p>{agent.input}</p></div><div><span>OUTPUT</span><p>{agent.output}</p></div></div>
@@ -472,13 +578,21 @@ function AgentSetupPage({ capabilities, provider, run, onBack }: { capabilities:
         {stage && <details className="agent-stage-output"><summary>View stage record</summary><StageDetail stage={stage}/></details>}
       </article>
     })}</div>
-    <div className="agent-setup-footnote">Model-assisted work is limited to Script Writer, Storyboard, and Visual Director when a provider is configured. Audio, rendering, and file checks run locally.</div>
+    <div className="agent-setup-footnote">Script Writer, Storyboard, and Visual Director can use a connected assistant or the optional built-in model provider. Audio, rendering, and file checks run locally.</div>
   </section>
 }
 function RoutineMini({ routine, styles, onClick }: { routine: Routine; styles: Style[]; onClick: () => void }) { const style = styles.find(s => s.id === routine.styleId); return <button className="routine-mini" onClick={onClick}><span className="routine-dot"/><span><b>{routine.name}</b><small>{style?.name ?? 'Style removed'} · {routine.format}</small></span><Icon name="chevron" size={15}/></button> }
-function StyleCard({ style, skill, onFavorite, onUpdate, onUse }: { style: Style; skill?: Skill; onFavorite: () => void; onUpdate: () => void; onUse: () => void }) { return <article className="style-card"><div className={`style-card-art art-${style.id.slice(-4)}`}><button className={`favorite-button ${style.favorite ? 'favorited' : ''}`} title={style.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={onFavorite}><Icon name="star" size={16}/></button><div className="style-art-mark">{style.name.slice(0, 1)}</div><span className="art-caption">{style.needsDefinition ? 'REFERENCE' : 'SAVED SKILL'}</span></div><div className="style-card-body"><div className="style-name-row"><h3>{style.name}</h3><span className={`visibility-pill ${style.visibility === 'Everyone' ? 'public-pill' : ''}`}>{style.visibility}</span></div><p className="style-card-desc">{skill?.body ?? (style.needsDefinition ? 'No skill is attached yet. The style characteristics have not been supplied.' : 'No skill is currently attached.')}</p><div className="style-owner"><span className="owner-dot">{style.owner.slice(0, 1)}</span>{style.owner}<span className="owner-sep">·</span>{style.needsDefinition ? 'Reference name only' : 'Saved skill'}</div><div className="style-card-actions">{style.owner === 'You' && <button className="quiet-button small-quiet" onClick={onUpdate}><Icon name="edit" size={14}/> Update</button>}<button className="use-style-button" disabled={style.needsDefinition} onClick={onUse}>{style.needsDefinition ? 'Add a skill first' : 'Use style'} <Icon name="chevron" size={14}/></button></div></div></article> }
+function StyleCard({ style, skill, onFavorite, onUpdate, onShare, onUse }: { style: Style; skill?: Skill; onFavorite: () => void; onUpdate: () => void; onShare: () => void; onUse: () => void }) {
+  return <article className="style-card"><div className={`style-card-art art-${style.id.slice(-4)}`}><button className={`favorite-button ${style.favorite ? 'favorited' : ''}`} title={style.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={onFavorite}><Icon name="star" size={16}/></button><div className="style-art-mark">{style.name.slice(0, 1)}</div><span className="art-caption">{style.needsDefinition ? 'REFERENCE' : 'SAVED SKILL'}</span></div><div className="style-card-body">
+    <div className="style-name-row"><h3>{style.name}</h3><span className={`visibility-pill ${style.visibility === 'Everyone' ? 'public-pill' : ''}`}>{style.visibility}</span></div>
+    <p className="style-card-desc">{skill?.body ?? (style.needsDefinition ? 'No skill is attached yet. The style characteristics have not been supplied.' : 'No skill is currently attached.')}</p>
+    <div className="style-owner"><span className="owner-dot">{style.owner.slice(0, 1)}</span>{style.owner}<span className="owner-sep">·</span>{style.needsDefinition ? 'Reference name only' : 'Saved skill'}</div>
+    {style.importedFrom && <p className="style-import-origin">Imported copy of “{style.importedFrom.style_name}” v{style.importedFrom.style_version}<small>Origin supplied by the file</small></p>}
+    <div className="style-card-actions">{style.owner === 'You' && <><button className="quiet-button small-quiet" onClick={onUpdate}><Icon name="edit" size={14}/> Update</button><button className="quiet-button small-quiet" onClick={onShare} disabled={style.needsDefinition || !style.skillId}><Icon name="link" size={14}/> Share</button></>}<button className="use-style-button" disabled={style.needsDefinition} onClick={onUse}>{style.needsDefinition ? 'Add a skill first' : 'Use style'} <Icon name="chevron" size={14}/></button></div>
+  </div></article>
+}
 function VideoCard({ video, index, onOpen, onFineTune, onStop, onExport }: { video: Video; index: number; onOpen: () => void; onFineTune: () => void; onStop: () => void; onExport: () => void }) { const active = video.status === 'Building' || video.status === 'Waiting review'; return <article className="video-card"><button className={`video-thumb thumb-${index % 4} ${video.format === 'Short' ? 'thumb-portrait' : ''}`} onClick={onOpen}>{video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="Video poster frame"/> : <><span className="thumb-shape shape-a"/><span className="thumb-shape shape-b"/></>}<span className="thumb-mark">{video.format === 'Short' ? '9:16' : '16:9'}</span><span className={`status-pill ${video.status === 'Ready' ? 'status-ready' : video.status === 'Stopped' || video.status === 'Failed' ? 'status-stopped' : 'status-building'}`}><i/>{video.status}</span><span className="thumb-play">▶</span></button><div className="video-card-body"><div className="video-title-row"><button className="video-title" onClick={onOpen}>{video.title}</button><button className="dots-button" disabled={!active && video.status !== 'Ready'} onClick={video.status === 'Ready' ? onExport : onStop} title={video.status === 'Ready' ? 'Download MP4' : 'Stop workflow'}><Icon name="more"/></button></div><div className="video-meta"><span>{video.styleName}</span><span>·</span><span>{video.channel}</span></div><div className="video-card-bottom"><span>{video.created}</span><button className="text-link" onClick={video.status === 'Ready' ? onFineTune : onOpen}>{video.status === 'Ready' ? 'Fine-tune' : 'View progress'} <Icon name="chevron" size={13}/></button></div></div></article> }
-function RoutineCard({ routine, style, onOpen, onRun }: { routine: Routine; style?: Style; onOpen: () => void; onRun: () => void }) { return <article className="routine-card"><div className="routine-card-top"><span className="routine-card-icon"><Icon name="repeat"/></span><span className="running-tag"><i/> {routine.scheduleError ? 'Needs attention' : routine.schedule.enabled ? 'Scheduled' : 'Manual'}</span></div><h3>{routine.name}</h3><p>{style?.name ?? 'Style unavailable'}</p><div className="routine-chips"><span>{routine.format} form · {routine.durationSeconds}s</span><span>{routine.ideas.length} ideas</span></div><p className="routine-card-schedule">{scheduleSummary(routine.schedule)}</p>{routine.scheduleError && <p className="routine-card-error">{routine.scheduleError}</p>}<div className="routine-card-bottom"><span>{routine.channel}</span><button className="text-link" onClick={onOpen}>Open workspace <Icon name="chevron" size={14}/></button><button className="primary-button" disabled={style?.needsDefinition || (!routine.ideas.length && !routine.prompt)} onClick={onRun}>Run now</button></div></article> }
+function RoutineCard({ routine, style, onOpen, onRun }: { routine: Routine; style?: Style; onOpen: () => void; onRun: () => void }) { return <article className="routine-card"><div className="routine-card-top"><span className="routine-card-icon"><Icon name="repeat"/></span><span className="running-tag"><i/> {routine.scheduleError ? 'Needs attention' : routine.schedule.enabled ? 'Scheduled' : 'Manual'}</span></div><h3>{routine.name}</h3><p>{style?.name ?? 'Style unavailable'}</p><div className="routine-chips"><span>{routine.format} form · {routine.durationSeconds}s</span><span>{routine.ideas.length} ideas</span></div><p className="routine-card-schedule">{scheduleSummary(routine.schedule)}</p>{routine.scheduleError && <p className="routine-card-error">{routine.scheduleError}</p>}<div className="routine-card-bottom"><span>{routine.channel}</span><button className="text-link" onClick={onOpen}>Open workspace <Icon name="chevron" size={14}/></button><button className="primary-button" disabled={style?.needsDefinition} onClick={onRun}>Run now</button></div></article> }
 function AgentProgress({ stages, selected, onSelect }: { stages: Stage[]; selected: string; onSelect: (stage: Stage) => void }) { return <div className="progress-agent-list">{stages.map((stage, index) => { const name = ({ script: 'Script', storyboard: 'Storyboard', visuals: 'Visuals', audio: 'Audio', assembly: 'Render', qa: 'Quality check' } as Record<string, string>)[stage.id] ?? stage.id; const completed = stage.state === 'complete'; const working = stage.state === 'running'; return <button type="button" className={`progress-agent stage-button ${selected === stage.id ? 'selected-stage' : ''}`} key={stage.id} onClick={() => onSelect(stage)}><span className={`progress-check ${completed ? 'is-done' : working ? 'is-working' : ''}`}>{completed ? <Icon name="check" size={12}/> : index + 1}</span><span><b>{name}</b><small>{stage.state.replace('_', ' ')}</small></span>{working && <span className="tiny-spinner"/>}</button>})}{!stages.length && <p className="form-hint">Workflow stages will appear here after production starts.</p>}</div> }
 function StageDetail({ stage }: { stage?: Stage }) { if (!stage) return null; const result = JSON.stringify(stage.result ?? {}, null, 2); return <div className="stage-detail"><b>{stage.id} output</b>{stage.error && <p role="alert">{stage.error}</p>}<pre>{result && result !== '{}' ? result : 'No output recorded for this stage yet.'}</pre></div> }
 function EmptyState({ title, detail, action, onClick }: { title: string; detail: string; action: string; onClick: () => void }) { return <div className="empty-state"><span className="empty-icon"><Icon name="film" size={23}/></span><h3>{title}</h3><p>{detail}</p><button className="quiet-button" onClick={onClick}>{action} <Icon name="chevron" size={14}/></button></div> }

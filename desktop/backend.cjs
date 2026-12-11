@@ -1,7 +1,8 @@
 const { existsSync, mkdirSync } = require('node:fs')
 const { createServer } = require('node:net')
-const { join } = require('node:path')
+const { join, delimiter } = require('node:path')
 const { spawn, spawnSync } = require('node:child_process')
+const { createIpcHost } = require(existsSync(join(__dirname, '..', 'assistant', 'ipc.cjs')) ? '../assistant/ipc.cjs' : './assistant/ipc.cjs')
 
 const SYSTEM_ENVIRONMENT = new Set([
   'path', 'systemroot', 'windir', 'temp', 'tmp', 'userprofile', 'appdata',
@@ -9,7 +10,7 @@ const SYSTEM_ENVIRONMENT = new Set([
   'lc_all', 'lc_ctype', 'home', 'virtual_env', 'pythonutf8',
 ])
 
-function backendEnvironment(source, dataDirectory) {
+function backendEnvironment(source, dataDirectory, toolsDirectory) {
   // Only the backend receives provider credentials. Neither the renderer nor
   // configuration files get a copy of the process environment.
   const environment = Object.fromEntries(Object.entries(source).filter(([key]) =>
@@ -18,6 +19,10 @@ function backendEnvironment(source, dataDirectory) {
   environment.CUBERIZE_DB_PATH = join(dataDirectory, 'cuberize.db')
   environment.CUBERIZE_MEDIA_ROOT = join(dataDirectory, 'media')
   environment.PYTHONUNBUFFERED = '1'
+  if (toolsDirectory) {
+    const pathKey = Object.keys(environment).find(key => key.toLowerCase() === 'path') || 'PATH'
+    environment[pathKey] = [toolsDirectory, environment[pathKey]].filter(Boolean).join(delimiter)
+  }
   return environment
 }
 
@@ -36,6 +41,12 @@ function pythonCommand(serverDirectory, environment = process.env) {
   throw new Error('Python 3 is required. Install the server requirements and set CUBERIZE_PYTHON to its executable if needed.')
 }
 
+function backendCommand(serverDirectory, environment = process.env) {
+  const frozen = join(serverDirectory, 'runtime', process.platform === 'win32' ? 'CubeRizeService.exe' : 'CubeRizeService')
+  if (existsSync(frozen)) return { command: frozen, prefix: [], frozen: true }
+  return { ...pythonCommand(serverDirectory, environment), frozen: false }
+}
+
 async function availablePort() {
   return new Promise((resolve, reject) => {
     const server = createServer()
@@ -50,7 +61,7 @@ async function availablePort() {
 async function waitForBackend(origin, child, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    if (child.exitCode !== null || child.signalCode) throw new Error('The local video service stopped before it was ready. Check Python and server/requirements.txt.')
+    if (child.exitCode !== null || child.signalCode) throw new Error('The local video service stopped before it was ready. Reinstall the complete app folder, or check the source development setup.')
     try {
       const response = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(1000) })
       const health = response.ok ? await response.json() : null
@@ -58,20 +69,22 @@ async function waitForBackend(origin, child, timeoutMs = 30000) {
     } catch { /* The service is still starting; never surface provider data in logs. */ }
     await new Promise(resolve => setTimeout(resolve, 150))
   }
-  throw new Error('The local video service did not start in time. Check Python and server/requirements.txt, then reopen CubeRize.')
+  throw new Error('The local video service did not start in time. Reopen CubeRize or reinstall the complete app folder.')
 }
 
 async function startBackend({ serverDirectory, dataDirectory, environment = process.env }) {
   mkdirSync(dataDirectory, { recursive: true })
   const port = await availablePort()
   const origin = `http://127.0.0.1:${port}`
-  const python = pythonCommand(serverDirectory, environment)
-  const child = spawn(python.command, [
-    ...python.prefix, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1',
+  const service = backendCommand(serverDirectory, environment)
+  const tools = join(serverDirectory, 'tools')
+  const args = service.frozen ? ['--port', String(port)] : [
+    ...service.prefix, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1',
     '--port', String(port), '--no-access-log', '--log-level', 'warning',
-  ], {
+  ]
+  const child = spawn(service.command, args, {
     cwd: serverDirectory,
-    env: backendEnvironment(environment, dataDirectory),
+    env: backendEnvironment(environment, dataDirectory, existsSync(tools) ? tools : undefined),
     stdio: 'ignore',
     windowsHide: true,
   })
@@ -85,14 +98,19 @@ async function startBackend({ serverDirectory, dataDirectory, environment = proc
   try {
     await new Promise((resolve, reject) => {
       child.once('spawn', resolve)
-      child.once('error', () => reject(new Error('The Python service could not be launched. Check CUBERIZE_PYTHON.')))
+      child.once('error', () => reject(new Error('The local service could not be launched. Reinstall the complete app folder, or check CUBERIZE_PYTHON for source development.')))
     })
     const health = await waitForBackend(origin, child)
-    return { origin, child, health, stop }
+    const assistant = createIpcHost({ dataDirectory, origin })
+    try { await assistant.start() } catch (error) {
+      stop()
+      throw new Error('The CubeRize assistant connection could not start. Reopen CubeRize and retry.')
+    }
+    return { origin, child, health, assistant, stop: async () => { await assistant.stop(); stop() } }
   } catch (error) {
     stop()
     throw error
   }
 }
 
-module.exports = { backendEnvironment, pythonCommand, availablePort, waitForBackend, startBackend }
+module.exports = { backendEnvironment, pythonCommand, backendCommand, availablePort, waitForBackend, startBackend }

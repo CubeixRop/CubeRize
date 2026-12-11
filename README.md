@@ -4,18 +4,24 @@ CubeRize is an open-source, local-first desktop app for making long-form and
 short-form videos. It follows the supplied CubeRize design board and uses local
 skills as reusable styles. It does not reproduce a commercial product.
 
+See [the 0.1.1 release notes](CHANGELOG.md) for recent changes and current
+package requirements. The Windows release includes its Python service and media
+tools; extract the complete archive and open `CubeRize.exe`. Source development
+uses the prerequisites below.
+
 ## Current scope
 
 The interface follows the supplied CubeRize design board. It includes:
 
 - Home modes for **Make**, **References**, and **Analyse**. References and Analyse use the same local video inspection workflow, following the board's arrows from collection to analysis canvas to attaching a skill draft.
 - Format selection for short-form and long-form videos.
-- A searchable, favoritable style picker, including **Zach D Films** and
-  **Rick Clips** as named entries. Their defining characteristics are not
-  specified by the design reference, so the app does not infer or promise
-  particular traits for either entry.
+- A searchable, favoritable style picker for saved skill styles. **Zach D
+  Films** and **Rick Clips** are requested names, but their characteristics
+  are undefined and they are not preloaded as permanent styles; save a skill
+  under either name to use it.
 - Saved skills displayed as styles. A creator can keep a style private or
-  share it with everyone. Only the creator can change visibility or update the
+  share it with everyone through an importable style file, with no account or
+  server. Only the creator can change visibility, export, or update the
   style. Updating replaces the style's skill with another skill; routines that
   use that style read the replacement on future runs, while existing video
   records keep their original style/skill snapshot.
@@ -42,6 +48,11 @@ a configured provider, the UI reports offline mode: the user's brief is used as
 narration and scenes are segmented locally. That path does not claim to have
 written or storyboarded with a model.
 
+For assistant-authored runs, a local MCP bridge lets Codex or another supported
+assistant host write the first three stages directly into the running desktop
+app without a provider base URL or key. Register and reload the host once as
+described in [Assistant connection](docs/assistant-connection.md).
+
 Assembly renders illustrated document-and-desk scenes locally to H.264/AAC MP4
 and a thumbnail using FFmpeg, with optional operating-system speech synthesis.
 Short videos are portrait (720 x 1280); long videos are landscape (1280 x 720).
@@ -54,11 +65,30 @@ Offline or non-vision providers produce a clearly labeled metadata-only result.
 YouTube page links, login-gated media, and redirected URLs are not fetched. No
 YouTube account linking, upload, or publishing is implemented.
 
-Saved skills are shown as styles. A style can be private or visible to everyone;
-only its creator can update the skill attached to it. Routines use the style's
-current skill on future runs. Existing videos keep the skill snapshot used when
-they were created. “Zach D Films” and “Rick Clips” are names from the board only;
-their visual and narrative characteristics are unspecified and user-defined.
+In **Styles**, choose **Share** on a style you created, then **Share with everyone
+& download**. This marks the original as Everyone on the local installation and
+downloads a `.cuberize-style.json` file containing the current style and complete
+skill instructions. Send that file through your preferred channel. Another
+installation uses **Import style file**, reviews the instructions, then chooses
+**Import private copy**. Each import creates fresh style and skill IDs owned by
+the local user, with a visible origin label from the file. The imported copy can
+be updated independently or shared by its new creator. Origin labels are supplied
+by the file and are not verified identities. No cloud library, account, automatic
+upload, or cross-device synchronization is involved.
+
+Shared files and imported copies cannot be revoked. Making the original private
+prevents further exports from that original; it cannot remove copies already
+shared. Changes to an original also do not change a previously exported file.
+Export includes only names, category, skill instructions and description, and
+version/date provenance. It excludes local IDs, owner identifiers, videos,
+credentials, files, and routines. Import accepts the version 1 data-only format,
+rejects unknown fields and invalid content, and limits files to 256 KB. It does
+not run instructions, load referenced files, or fetch links during import.
+
+Routines use their selected style's current skill on future runs. Existing videos
+keep the skill snapshot used when they were created. “Zach D Films” and “Rick
+Clips” are names from the board only; their visual and narrative characteristics
+are unspecified and user-defined.
 
 The API's local actor identity is a development convenience, not authentication.
 Run the server only on loopback for local use; do not expose it to a network as

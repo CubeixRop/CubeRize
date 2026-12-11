@@ -27,6 +27,13 @@
 .style-gallery-option > small { display: block; margin: 0 2px; color: #8fa797; font-size: 8px; }
 .style-gallery-note { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #283b2f; color: #80988a; font-size: 8px; }
 .style-gallery-empty { margin: 18px 0; color: #9cb3a4; font-size: 10px; }
+.composer-style-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; padding: 16px; border: 1px dashed #3c5d46; border-radius: 6px; background: #131f18; }
+.style-empty-mark { display: grid; place-items: center; flex: none; width: 36px; height: 42px; border: 1px solid #52735b; border-radius: 3px; background: #22392a; color: #b5d6be; font-size: 22px; }
+.composer-style-empty > div { flex: 1; min-width: 140px; }
+.composer-style-empty b { color: #dcebe1; font-size: 11px; }
+.composer-style-empty p { margin: 5px 0 0; color: #91ab9a; font-size: 10px; line-height: 1.5; }
+.style-gallery-add { width: 100%; margin-top: 12px; padding: 10px; border: 1px dashed #4d7258; border-radius: 5px; background: #192a20; color: #b5d6be; font-size: 10px; text-align: left; }
+.style-gallery-add:hover { border-color: #8ac79a; background: #233d2c; }
 @media (max-width: 650px) {
   .style-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .picker-change-label { display: none; }

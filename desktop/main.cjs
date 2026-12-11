@@ -1,3 +1,29 @@
+const requestedMcp = process.argv.includes('--mcp')
+const runningInElectron = Boolean(process.versions.electron)
+const mcpMode = requestedMcp
+if (mcpMode) {
+  const path = require('node:path')
+  const assistantPath = require('node:fs').existsSync(path.join(__dirname, 'assistant', 'server.cjs'))
+    ? path.join(__dirname, 'assistant', 'server.cjs') : path.join(__dirname, '..', 'assistant', 'server.cjs')
+  if (runningInElectron) {
+    const { spawn } = require('node:child_process')
+    const child = spawn(process.execPath, [assistantPath], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: 'inherit',
+      windowsHide: true,
+    })
+    child.once('error', () => {
+      process.stderr.write('CubeRize could not start its MCP process. Reinstall or reopen CubeRize and retry.\n')
+      process.exit(1)
+    })
+    child.once('close', code => process.exit(code ?? 1))
+  } else {
+    void require(assistantPath).main().catch(error => {
+      process.stderr.write(`${error instanceof Error ? error.message : 'CubeRize assistant server failed.'}\n`)
+      process.exitCode = 1
+    })
+  }
+} else {
 const { app, BrowserWindow, dialog, Menu, shell } = require('electron')
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
@@ -86,8 +112,11 @@ else {
     // Never include exception strings: a library error could contain provider
     // credentials. Setup instructions are safe and remain actionable.
     if (smokeTest) process.stderr.write('CubeRize desktop startup failed. Check Python, server requirements, and the frontend build.\n')
-    else dialog.showErrorBox('CubeRize could not start', 'Build the interface with npm run build and install server/requirements.txt into Python 3. Set CUBERIZE_PYTHON to that Python executable if it is not on PATH. See desktop/README.md.')
+    else dialog.showErrorBox('CubeRize could not start', app.isPackaged
+      ? 'Extract the complete CubeRize Windows archive to a writable folder and reopen CubeRize.exe. Keep the resources folder beside it. If the service still cannot start, download and extract a fresh copy.'
+      : 'Build the interface with npm run build and install server/requirements.txt into Python 3. Set CUBERIZE_PYTHON to that Python executable if it is not on PATH. See desktop/README.md.')
     backend?.stop()
     app.exit(1)
   })
+}
 }

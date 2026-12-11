@@ -1,7 +1,7 @@
 {
   "name": "cuberize",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.1",
   "type": "module",
   "main": "desktop/main.cjs",
   "scripts": {
@@ -11,13 +11,15 @@
     "preview": "vite preview",
     "desktop": "npm run build && electron .",
     "desktop:smoke": "npm run build && electron . --smoke-test",
-    "desktop:test": "node --test desktop/backend.test.cjs",
+    "desktop:test": "node --test desktop/backend.test.cjs assistant/ipc.test.cjs assistant/server.test.cjs assistant/packaged-mcp.test.cjs",
     "desktop:package": "npm run build && node desktop/package.cjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

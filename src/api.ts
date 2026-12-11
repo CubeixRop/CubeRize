@@ -1,6 +1,6 @@
 export type VideoFormat = 'short' | 'long'
 export type ReviewMode = 'each_stage' | 'key_stages' | 'hands_off'
-export type RunState = 'queued' | 'running' | 'waiting_review' | 'complete' | 'failed' | 'stopped'
+export type RunState = 'queued' | 'running' | 'waiting_review' | 'waiting_agent' | 'complete' | 'failed' | 'stopped'
 export type StageState = RunState
 export type RoutineSchedule = { enabled: boolean; days: number[]; local_time: string; per_day: 1 | 2 | 3; source: 'idea_list' | 'recordings_folder' | 'channel_manager'; timezone: string }
 
@@ -22,7 +22,19 @@ export type Style = {
   visibility: 'private' | 'everyone'
   owner_id: string
   version: number
+  imported_from?: StyleProvenance | null
 }
+
+export type StyleProvenance = { style_name: string; style_version: number; skill_name: string; skill_version: number; exported_at: string }
+export type PortableStyleFile = {
+  format: 'cuberize-style'
+  format_version: 1
+  shared_with: 'everyone'
+  style: { name: string; category: string }
+  skill: { name: string; instructions: string; description: string }
+  provenance: StyleProvenance
+}
+export const PORTABLE_STYLE_MAX_BYTES = 262144
 
 export type Routine = {
   id: string
@@ -83,6 +95,7 @@ export type WorkflowRun = {
   title: string
   state: RunState
   review_mode: ReviewMode
+  agent_mode?: 'provider' | 'assistant'
   stages: Stage[]
   error?: string | null
   guidance?: { id: string; message: string; created_at: string; applies_from_stage: string }[]
@@ -137,10 +150,12 @@ export const api = {
   createStyle: (body: { name: string; skill_id: string; visibility: Style['visibility'] }) => request<Style>('/api/styles', { method: 'POST', body: JSON.stringify(body) }),
   updateStyleSkill: (styleId: string, skill_id: string) => request<Style>(`/api/styles/${styleId}/skill`, { method: 'PUT', body: JSON.stringify({ skill_id }) }),
   patchStyle: (styleId: string, body: Partial<Pick<Style, 'favorite' | 'visibility'>>) => request<Style>(`/api/styles/${styleId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  exportStyle: (styleId: string) => request<PortableStyleFile>(`/api/styles/${styleId}/export`),
+  importStyle: (fileText: string) => request<Style>('/api/styles/import', { method: 'POST', body: fileText }),
   createRoutine: (body: RoutineInput) => request<Routine>('/api/routines', { method: 'POST', body: JSON.stringify(body) }),
   updateRoutine: (routineId: string, body: RoutineInput) => request<Routine>(`/api/routines/${routineId}`, { method: 'PUT', body: JSON.stringify(body) }),
   runRoutine: (routineId: string) => request<WorkflowRun>(`/api/routines/${routineId}/run`, { method: 'POST' }),
-  createRun: (body: { title: string; prompt: string; style_id: string; video_format: VideoFormat; review_mode: ReviewMode; duration_seconds: number; routine_id?: string }) => request<WorkflowRun>('/api/runs', { method: 'POST', body: JSON.stringify(body) }),
+  createRun: (body: { title: string; prompt: string; style_id: string; video_format: VideoFormat; review_mode: ReviewMode; duration_seconds: number; routine_id?: string; agent_mode?: 'provider' | 'assistant' }) => request<WorkflowRun>('/api/runs', { method: 'POST', body: JSON.stringify(body) }),
   getRun: (runId: string) => request<WorkflowRun>(`/api/runs/${runId}`),
   approveRun: (runId: string) => request<WorkflowRun>(`/api/runs/${runId}/approve`, { method: 'POST' }),
   guideRun: (runId: string, message: string) => request<WorkflowRun>(`/api/runs/${runId}/guidance`, { method: 'POST', body: JSON.stringify({ message }) }),

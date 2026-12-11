@@ -1,4 +1,5 @@
 .routine-setup { display: grid; gap: 16px; margin-top: 17px; }
+.modal-card:has(> .routine-setup) { width: min(820px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto; }
 .routine-setup-tabs { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #2c3d31; padding-bottom: 12px; }
 .routine-setup-tabs > button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 8px; border: 1px solid #2c3e31; border-radius: 5px; background: #0d150f; color: #879b8d; font-size: 9px; }
 .routine-setup-tabs > button > span { color: #63826e; font: 8px var(--mono); }
@@ -152,7 +153,7 @@
 .routine-room-layout:fullscreen { overflow:auto; padding:20px; background:#080b09; }
 .routine-room-layout:fullscreen .routine-canvas-viewport { min-height:65vh; }
 .routine-agent-grid { grid-template-columns:minmax(0,1fr); gap:13px; }
-.routine-agent-node:nth-child(n)::after { display:block; content:'↓'; top:auto; bottom:-14px; left:50%; width:12px; transform:translateX(-50%); color:#78a083; }
+.routine-agent-node:nth-child(n)::after { display:block; content:'↓'; position:absolute; top:auto; bottom:-14px; left:50%; width:12px; transform:translateX(-50%); color:#78a083; }
 .routine-agent-node:last-child::after { display:none; }
 @media (max-width:950px) { .routine-room-layout { grid-template-columns:minmax(0,1fr); } .routine-live-panel { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-left:0; border-top:1px solid #29382d; } .routine-live-title,.routine-live-counts { grid-column:1/-1; } .routine-room-canvas { min-height:390px; } }
 @media (max-width:650px) { .routine-setup-steps { align-items:flex-start; } .routine-setup-steps li { flex:none; } .routine-setup-steps li > i { padding:0 2px; } .routine-setup-steps button { flex-direction:column; font-size:7px; gap:3px; padding:5px; } .routine-agent-instructions > label { grid-template-columns:1fr; gap:8px; } .routine-live-panel { grid-template-columns:1fr; } .routine-live-title,.routine-live-counts { grid-column:auto; } .routine-workspace-flow { overflow:auto; } .routine-workspace-flow > div { min-width:100px; } }

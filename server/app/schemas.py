@@ -29,6 +29,7 @@ class StageState(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
     WAITING_REVIEW = "waiting_review"
+    WAITING_AGENT = "waiting_agent"
     COMPLETE = "complete"
     FAILED = "failed"
     STOPPED = "stopped"
@@ -71,6 +72,38 @@ class StyleCreate(APIModel):
     category: str = Field(default="", max_length=80)
 
 
+class StyleProvenance(APIModel):
+    """Unverified origin labels carried with an imported, independent copy."""
+    style_name: str = Field(min_length=1, max_length=120)
+    style_version: int = Field(ge=1, le=1_000_000, strict=True)
+    skill_name: str = Field(min_length=1, max_length=120)
+    skill_version: int = Field(ge=1, le=1_000_000, strict=True)
+    exported_at: datetime
+
+
+class PortableStyleDefinition(APIModel):
+    name: str = Field(min_length=1, max_length=120)
+    category: str = Field(default="", max_length=80)
+
+
+class PortableStyleFile(APIModel):
+    """Data-only portable format: no IDs, executable hooks, media, or paths."""
+    format: Literal["cuberize-style"]
+    format_version: int = Field(ge=1, le=1, strict=True)
+    shared_with: Literal["everyone"]
+    style: PortableStyleDefinition
+    skill: SkillCreate
+    provenance: StyleProvenance
+
+    @model_validator(mode="after")
+    def validate_nonblank_text(self) -> "PortableStyleFile":
+        values = (self.style.name, self.skill.name, self.skill.instructions,
+                  self.provenance.style_name, self.provenance.skill_name)
+        if any(not value.strip() for value in values):
+            raise ValueError("Style names and skill instructions cannot be blank")
+        return self
+
+
 class Style(APIModel):
     id: str
     name: str
@@ -84,6 +117,7 @@ class Style(APIModel):
     needs_definition: bool = False
     created_at: datetime
     updated_at: datetime
+    imported_from: StyleProvenance | None = None
 
 
 class ReplaceStyleSkill(APIModel):
@@ -257,6 +291,24 @@ class WorkflowStart(APIModel):
     review_mode: ReviewMode = ReviewMode.KEY_STAGES
     duration_seconds: float = Field(default=30, ge=8, le=1800)
     routine_id: str | None = None
+    agent_mode: Literal["provider", "assistant"] = "provider"
+
+
+class AgentTaskRecord(APIModel):
+    id: str
+    run_id: str
+    stage_id: str
+    system: str
+    user: str
+    max_tokens: int
+    expected_output: str
+    status: Literal["pending", "submitted"] = "pending"
+    output: str | None = None
+
+
+class AgentOutputInput(APIModel):
+    request_id: str = Field(min_length=1, max_length=100)
+    output: str = Field(min_length=1, max_length=40000)
 
 
 class StageRecord(APIModel):
@@ -289,6 +341,7 @@ class WorkflowRun(APIModel):
     skill_version_snapshot: int
     prompt: str
     review_mode: ReviewMode
+    agent_mode: Literal["provider", "assistant"] = "provider"
     duration_seconds: float = 30
     state: StageState
     stages: list[StageRecord]

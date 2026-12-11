@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
   color: #e6ece8;
   background: #080b09;
@@ -6,6 +7,12 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  --glass-surface: linear-gradient(145deg, rgba(235, 255, 245, .065), rgba(205, 240, 225, .015)), rgba(18, 34, 28, .64);
+  --glass-inset: rgba(5, 17, 12, .38);
+  --glass-border: rgba(205, 239, 220, .17);
+  --glass-highlight: rgba(231, 255, 241, .13);
+  --glass-shadow: 0 16px 40px rgba(0, 7, 4, .2), inset 0 1px 0 rgba(235, 255, 245, .07);
+  --text-secondary: #b3c8bd;
 }
 
 * {
@@ -15,7 +22,12 @@
 body {
   min-width: 320px;
   margin: 0;
-  background: #080b09;
+  background:
+    radial-gradient(ellipse at 22% 5%, rgba(61, 127, 94, .22), transparent 49%),
+    radial-gradient(ellipse at 95% 35%, rgba(60, 104, 118, .16), transparent 50%),
+    radial-gradient(ellipse at 45% 100%, rgba(112, 112, 68, .08), transparent 47%),
+    #08110d;
+  background-attachment: fixed;
 }
 
 button,

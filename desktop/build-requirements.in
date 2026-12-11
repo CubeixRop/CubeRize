@@ -1,0 +1,2 @@
+# Build tools run only in artifacts/desktop-runtime-build/.venv.
+pyinstaller==6.22.3

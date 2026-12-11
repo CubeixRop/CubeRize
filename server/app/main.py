@@ -16,13 +16,17 @@ from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 
 from .schemas import (
     AgentConnection,
+    AgentOutputInput,
+    AgentTaskRecord,
     AgentModelChoice,
     AgentHandoff,
     ExportRequest,
     HandoffAccepted,
+    PortableStyleFile,
     ReplaceStyleSkill,
     Routine,
     RoutineCreate,
@@ -51,6 +55,7 @@ MEDIA_ROOT = Path(os.environ.get("CUBERIZE_MEDIA_ROOT", Path(__file__).resolve()
 _workflow: WorkflowManager | None = None
 _routine_scheduler: RoutineScheduler | None = None
 _routine_lock = threading.RLock()
+PORTABLE_STYLE_MAX_BYTES = 262_144
 
 
 def _now() -> datetime:
@@ -142,46 +147,8 @@ def _actor_style(style: Style, actor_id: str) -> Style:
 
 
 def _initialize() -> None:
-    """Seed usable local data without inventing definitions for named references."""
+    """Create local storage without preloading or changing the user's catalog."""
     _connect().close()
-    now = _now()
-    if not _all("skill", Skill):
-        skill = Skill(
-            id="skill-illustrated-storyboard",
-            name="Illustrated storyboard",
-            instructions=(
-                "Treat the supplied text as narration. Break it into clear visual scenes. "
-                "For each scene describe a visible object and a simple action. Keep the "
-                "opening object-first. Use legible contrast and avoid white text on a black field."
-            ),
-            description="A basic local skill for turning narration into a scene plan.",
-            owner_id="local-user",
-            created_at=now,
-        )
-        _save("skill", skill)
-        _save("style", Style(
-            id="style-illustrated-storyboard",
-            name="Illustrated storyboard",
-            skill_id=skill.id,
-            skill_version=skill.version,
-            owner_id="local-user",
-            visibility=Visibility.PRIVATE,
-            category="Illustrated",
-            created_at=now,
-            updated_at=now,
-        ))
-    existing_ids = {style.id for style in _all("style", Style)}
-    for style_id, name in (("style-zach-d-films", "Zach D Films"), ("style-rick-clips", "Rick Clips")):
-        if style_id not in existing_ids:
-            _save("style", Style(
-                id=style_id,
-                name=name,
-                owner_id="local-user",
-                visibility=Visibility.EVERYONE,
-                needs_definition=True,
-                created_at=now,
-                updated_at=now,
-            ))
 
 
 def _recover_interrupted() -> None:
@@ -215,7 +182,11 @@ async def lifespan(_: FastAPI):
     global _workflow, _routine_scheduler
     _initialize()
     _recover_interrupted()
-    _workflow = WorkflowManager(_get_run, _get_video, _save, _save, MEDIA_ROOT)
+    _workflow = WorkflowManager(
+        _get_run, _get_video, _save, _save, MEDIA_ROOT,
+        load_agent_task=lambda task_id: _get("agent_task", task_id, AgentTaskRecord),
+        save_agent_task=_save,
+    )
     _routine_scheduler = RoutineScheduler(
         lambda: _all("routine", Routine), _run_scheduled_routine
     )
@@ -231,7 +202,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="CubeRize API",
-    version="0.2.0",
+    version="0.1.1",
     description="Local single-user video production app. Bind the server to loopback only.",
     lifespan=lifespan,
 )
@@ -393,6 +364,90 @@ def create_style(body: StyleCreate, x_actor_id: str | None = Header(default=None
     return style
 
 
+@app.get("/api/styles/{style_id}/export")
+def export_style(style_id: str, x_actor_id: str | None = Header(default=None)) -> JSONResponse:
+    """The creator explicitly shares a data-only skill snapshot with everyone."""
+    actor = _actor(x_actor_id)
+    style = _get("style", style_id, Style)
+    if style is None:
+        raise HTTPException(status_code=404, detail="Style not found")
+    if style.owner_id != actor:
+        raise HTTPException(status_code=403, detail="Only the style creator can export it")
+    if style.visibility != Visibility.EVERYONE:
+        raise HTTPException(status_code=409, detail="Choose Share with everyone before exporting this private style")
+    skill = _get("skill", style.skill_id, Skill) if style.skill_id else None
+    if style.needs_definition or skill is None:
+        raise HTTPException(status_code=409, detail="Attach a saved skill before sharing this style")
+    if skill.owner_id != actor:
+        raise HTTPException(status_code=403, detail="Only the skill creator can export these instructions")
+    try:
+        bundle = PortableStyleFile.model_validate({
+            "format": "cuberize-style", "format_version": 1, "shared_with": "everyone",
+            "style": {"name": style.name, "category": style.category},
+            "skill": {"name": skill.name, "instructions": skill.instructions, "description": skill.description},
+            "provenance": {
+                "style_name": style.name, "style_version": style.version,
+                "skill_name": skill.name, "skill_version": skill.version, "exported_at": _now(),
+            },
+        })
+    except ValidationError:
+        raise HTTPException(status_code=409, detail="This style needs valid names and instructions before it can be shared") from None
+    return JSONResponse(
+        content=bundle.model_dump(mode="json"),
+        headers={"Content-Disposition": 'attachment; filename="style.cuberize-style.json"', "Cache-Control": "no-store"},
+    )
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+@app.post("/api/styles/import", response_model=Style, status_code=status.HTTP_201_CREATED)
+async def import_style(request: Request, x_actor_id: str | None = Header(default=None)) -> Style:
+    """Validate a bounded JSON file, then atomically create a private local copy."""
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            length = int(content_length)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid style file size") from None
+        if length < 0:
+            raise HTTPException(status_code=422, detail="Invalid style file size")
+        if length > PORTABLE_STYLE_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Style files must be 256 KB or smaller")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > PORTABLE_STYLE_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Style files must be 256 KB or smaller")
+        raw.extend(chunk)
+    try:
+        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_json_object,
+                          parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Invalid JSON number")))
+        bundle = PortableStyleFile.model_validate(data)
+    except (ValueError, UnicodeError, RecursionError):
+        raise HTTPException(status_code=422, detail="Invalid style file. Use a version 1 CubeRize style export with valid names and skill instructions.") from None
+    actor = _actor(x_actor_id)
+    now = _now()
+    skill = Skill(id=_id(), owner_id=actor, created_at=now, **bundle.skill.model_dump())
+    style = Style(
+        id=_id(), name=bundle.style.name, category=bundle.style.category,
+        skill_id=skill.id, skill_version=skill.version, owner_id=actor,
+        visibility=Visibility.PRIVATE, created_at=now, updated_at=now,
+        imported_from=bundle.provenance,
+    )
+    with _connect() as conn:
+        conn.executemany(
+            "INSERT INTO records(kind,id,payload) VALUES(?,?,?)",
+            [(kind, record.id, record.model_dump_json()) for kind, record in (("skill", skill), ("style", style))],
+        )
+    return style
+
+
 @app.patch("/api/styles/{style_id}", response_model=Style)
 def patch_style(style_id: str, body: StylePatch, x_actor_id: str | None = Header(default=None)) -> Style:
     actor = _actor(x_actor_id)
@@ -528,7 +583,7 @@ def _start_workflow(body: WorkflowStart, actor: str) -> WorkflowRun:
         id=run_id, owner_id=actor, title=title, video_format=body.video_format,
         style_id=style.id, style_version_snapshot=style.version,
         skill_id_snapshot=skill.id, skill_version_snapshot=skill.version,
-        prompt=prompt, review_mode=body.review_mode,
+        prompt=prompt, review_mode=body.review_mode, agent_mode=body.agent_mode,
         duration_seconds=body.duration_seconds,
         state=StageState.QUEUED,
         stages=[StageRecord(id=name) for name in STAGES],
@@ -563,6 +618,32 @@ def start_run(body: WorkflowStart, x_actor_id: str | None = Header(default=None)
     return _start_workflow(body, _actor(x_actor_id))
 
 
+@app.get("/api/runs/{run_id}/agent-task", response_model=AgentTaskRecord)
+def get_agent_task(run_id: str, x_actor_id: str | None = Header(default=None)) -> AgentTaskRecord:
+    run = get_run(run_id, x_actor_id)
+    if run.agent_mode != "assistant":
+        raise HTTPException(status_code=409, detail="This workflow is using the configured provider")
+    if _workflow is None:
+        raise HTTPException(status_code=503, detail="Workflow worker is not ready")
+    task = _workflow.get_agent_task(run_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="No assistant task is waiting")
+    return task
+
+
+@app.post("/api/runs/{run_id}/agent-output", response_model=WorkflowRun)
+def submit_agent_output(run_id: str, body: AgentOutputInput, x_actor_id: str | None = Header(default=None)) -> WorkflowRun:
+    run = get_run(run_id, x_actor_id)
+    if run.agent_mode != "assistant":
+        raise HTTPException(status_code=409, detail="This workflow is using the configured provider")
+    if _workflow is None:
+        raise HTTPException(status_code=503, detail="Workflow worker is not ready")
+    try:
+        return _workflow.submit_agent_output(run_id, body.request_id, body.output)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
 @app.post("/api/routines/{routine_id}/run", response_model=WorkflowRun, status_code=status.HTTP_202_ACCEPTED)
 def run_routine(
     routine_id: str,
@@ -578,7 +659,10 @@ def run_routine(
         cursor = current.idea_cursor
         if ideas and cursor >= len(ideas):
             raise HTTPException(status_code=409, detail="This routine has no saved ideas left. Add more ideas to continue.")
-        prompt = ideas[cursor] if ideas else current.prompt.strip()
+        # Keep the pre-idea-queue fallback for routines created by older
+        # versions. New routines are validated in the setup UI, but an
+        # upgrade must not strand an existing empty-prompt routine.
+        prompt = ideas[cursor] if ideas else current.prompt.strip() or f"Create a video for routine: {current.name}"
         if not prompt:
             raise HTTPException(status_code=409, detail="Add a saved idea before running this routine.")
         body = WorkflowStart(

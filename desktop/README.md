@@ -25,7 +25,24 @@ The desktop app stores SQLite data and rendered media in the OS app-data
 directory for CubeRize (on Windows, normally `%APPDATA%/CubeRize`). It does not
 write runtime data into the installed application directory.
 
-## Connect a GPT-compatible agent
+## Connect Codex without a provider URL
+
+Leave CubeRize open and register its local assistant bridge once:
+
+```powershell
+codex mcp add cuberize -- "C:\Path\To\CubeRize.exe" --mcp
+codex mcp get cuberize
+```
+
+Reload or restart Codex so it loads the new tools. Then ask Codex to use
+CubeRize to create a video. The assistant writes the script, storyboard, and
+visual direction; CubeRize handles the local audio, assembly, and quality
+checks. This connection requires no provider base URL or API key. Existing
+conversations cannot acquire newly registered tools until the host reloads
+them. See [Assistant connection](../docs/assistant-connection.md) for other
+MCP-capable hosts and the stage handoff details.
+
+## Optional built-in provider agents
 
 CubeRize uses an OpenAI-compatible chat-completions endpoint for the Script
 Writer, Storyboard, and Visual Director. Configure these variables in the
@@ -50,16 +67,66 @@ configured, the visible offline mode remains available.
 
 ## Build an executable folder
 
+Windows x64 packaging requires Node.js/npm, Python 3.12, the `uv` build tool,
+and FFmpeg build inputs on the build machine. The checked-in
+`runtime-requirements.txt` pins and hashes the Python build dependencies.
+
 ```powershell
+$env:CUBERIZE_FFMPEG_DIRECTORY = "C:\Path\To\Prepared-FFmpeg-Bundle"
 npm run desktop:package
 ```
 
 The native app is written to `release/CubeRize-<platform>-<architecture>/`.
-On Windows, launch `CubeRize.exe` from that folder. This build includes Electron,
-the interface, and the Python service source. Python, the packages in
-`server/requirements.txt`, and FFmpeg remain prerequisites; this is not yet a
-self-contained installer. Credentials, local databases, generated media, and
-virtual environments are excluded from the package.
+On Windows x64, keep the whole folder together and launch `CubeRize.exe`. The
+package includes Electron/Node.js, the interface, a frozen Python service with
+its dependencies, and private `ffmpeg.exe`/`ffprobe.exe` tools. End users do not
+install Python, Node.js, or FFmpeg separately. Windows' optional speech voices
+remain operating-system features; rendering can use silence when unavailable.
+This is a portable application folder, not an installer or a single-file app.
+The package is unsigned. No account or elevated installation is needed by the app.
+
+The build creates an isolated Python environment under
+`artifacts/desktop-runtime-build/.venv`; it does not freeze the build machine's
+general Python environment. PyInstaller includes only the dependency graph of
+`desktop/service.py`, the built interface, the Windows narration helper, and
+timezone data. Credentials, local
+databases, generated media, and development virtual environments are excluded.
+The service always listens on loopback. The packaged executable retains the
+same `--mcp` entry point used in the connection instructions above.
+
+For a release, `CUBERIZE_FFMPEG_DIRECTORY` points to a prepared directory with
+`ffmpeg.exe`, `ffprobe.exe`, and `notices/`. The notices must include `LICENSE`,
+`provenance.json`, and `SOURCE-MANIFEST.json`; additional dependency license
+texts and the source build script are copied too. The source manifest identifies
+the matching source archive distributed alongside the application release.
+The helper verifies both tool versions, libx264 support, and absence of nonfree
+configuration, then adds binary hashes to the packaged notices.
+
+For local development builds without that setting, the packager can find an
+installed distribution containing
+`bin/ffmpeg.exe`, `bin/ffprobe.exe`, `LICENSE`, and `README.txt`. Set
+`CUBERIZE_FFMPEG_ROOT` to select that distribution's root directory explicitly.
+Both tools must report the same version, libx264 must be enabled, and nonfree
+builds are rejected. The renderer requires libx264, so the selected FFmpeg build
+is GPL licensed. Keep `resources/server/notices/` with the package: it contains
+CPython and dependency license texts, the upstream FFmpeg README/configuration,
+source references, and binary hashes. Public redistribution must also provide
+matching corresponding source and build materials alongside the binary release;
+the included source links alone do not establish compliance. See
+[runtime notices](RUNTIME-NOTICES.md).
+
+Build the UI before calling `buildRuntime` directly. `npm run desktop:package`
+does that automatically. Regenerate the dependency lock after an intentional
+dependency update with:
+
+```powershell
+uv pip compile server/requirements.txt desktop/build-requirements.in --output-file desktop/runtime-requirements.txt --generate-hashes
+```
+
+Electron starts `resources/server/runtime/CubeRizeService.exe` when present and
+prepends `resources/server/tools` to the child service's PATH. This does not
+change the machine's PATH. Source launches retain the Python fallback described
+above. Moving only `CubeRize.exe` out of the folder will break its runtime.
 
 ## Verify
 
@@ -70,4 +137,16 @@ npm run desktop:smoke
 
 The smoke check starts the real local service and loads the interface in a
 hidden native window, then shuts both down. It requires the same Python setup
-as normal desktop use. It reports success without printing provider details.
+as normal source development. To verify a package, run its `CubeRize.exe
+--smoke-test`; it uses the bundled service. It reports success without printing
+provider details. Test packaged startup with a PATH containing only Windows
+system directories to confirm that development runtimes cannot mask a missing
+dependency.
+
+The frozen service also has an end-to-end smoke check that deliberately supplies
+only Windows system directories in PATH, disables external Python selection,
+and verifies the interface, timezone data, rendering, and export files:
+
+```powershell
+node desktop/runtime-smoke.cjs release/CubeRize-win32-x64/resources/server
+```

@@ -1,0 +1,1448 @@
+{
+  "version": 1,
+  "targets": [
+    "src"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "src/AgentConnectionPanel.css",
+      "file": "src/AgentConnectionPanel.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/AgentConnectionPanel.tsx",
+      "file": "src/AgentConnectionPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "field",
+      "value": "baseUrl",
+      "line": 62,
+      "file": "src/AgentConnectionPanel.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "model",
+      "line": 63,
+      "file": "src/AgentConnectionPanel.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "apiKey",
+      "line": 64,
+      "file": "src/AgentConnectionPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick testConnection",
+      "line": 55,
+      "file": "src/AgentConnectionPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit connect",
+      "line": 61,
+      "file": "src/AgentConnectionPanel.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "assistant-connection-title",
+      "line": 48,
+      "file": "src/AgentConnectionPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/AnalysePage.css",
+      "file": "src/AnalysePage.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/AnalysePage.tsx",
+      "file": "src/AnalysePage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onDragOver event.preventDefault",
+      "line": 165,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDragLeave setDragging",
+      "line": 165,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDrop onDrop",
+      "line": 165,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange if",
+      "line": 167,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSelected",
+      "line": 169,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setUrls",
+      "line": 170,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFocus",
+      "line": 172,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick analyze",
+      "line": 174,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick addLinks",
+      "line": 175,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onBack setActive",
+      "line": 179,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAttach onAttach",
+      "line": 179,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setActive",
+      "line": 180,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onBack",
+      "line": 185,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAttach",
+      "line": 185,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAttach",
+      "line": 187,
+      "file": "src/AnalysePage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/api.ts",
+      "file": "src/api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/App.css",
+      "file": "src/App.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/App.tsx",
+      "file": "src/App.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "_",
+      "line": 459,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "_",
+      "line": 570,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "_",
+      "line": 575,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "_",
+      "line": 596,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "replacement",
+      "line": 494,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "name",
+      "line": 496,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "skillName",
+      "line": 496,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "body",
+      "line": 496,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "visibility",
+      "line": 496,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 384,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 388,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 389,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 390,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 391,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 394,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setModal",
+      "line": 395,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onManage setModal",
+      "line": 400,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChanged refresh",
+      "line": 400,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 400,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setLoading",
+      "line": 402,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setLoading",
+      "line": 404,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedRoutineId",
+      "line": 407,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCreate setScreen",
+      "line": 408,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 409,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 409,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 409,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit startProduction",
+      "line": 410,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPrompt",
+      "line": 411,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setFormat",
+      "line": 412,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setFormat",
+      "line": 412,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelect setActiveStyleId",
+      "line": 413,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAddStyle openAddStyle",
+      "line": 413,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDuration",
+      "line": 414,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setReview",
+      "line": 415,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 416,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 420,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openUpdate",
+      "line": 420,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openAddStyle",
+      "line": 420,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen setScreen",
+      "line": 421,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 422,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 422,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAttach setStylePrefill",
+      "line": 425,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openImportStyle",
+      "line": 430,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openAddStyle",
+      "line": 430,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setStyleQuery",
+      "line": 432,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOnlyFavorites",
+      "line": 432,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onFavorite toggleFavorite",
+      "line": 433,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onUpdate openUpdate",
+      "line": 433,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onShare openShareStyle",
+      "line": 433,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onUse setActiveStyleId",
+      "line": 433,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openAddStyle",
+      "line": 434,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setStyleQuery",
+      "line": 434,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setVideoTab",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setVideoSearch",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setChannelFilter",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setStyleFilter",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen setEditorVideoId",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onFineTune setEditorVideoId",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onStop stopProduction",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onExport setEditorVideoId",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedRoutineId",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedRoutineId",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelectRoutine setSelectedRoutineId",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onEdit setModal",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRun const",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRunPrompt makeRoutinePrompt",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onVideo setEditorVideoId",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen setSelectedRoutineId",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRun openRoutine",
+      "line": 440,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onBack setScreen",
+      "line": 442,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setScreen",
+      "line": 446,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick stopProduction",
+      "line": 448,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setModal",
+      "line": 448,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick rebuildVideo",
+      "line": 448,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCreate setScreen",
+      "line": 451,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRun setAgentPanel",
+      "line": 451,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDone editorVideo.status",
+      "line": 451,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setFineTuneVideoId",
+      "line": 452,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setModal",
+      "line": 452,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setFineTuneVideoId",
+      "line": 459,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick approveRun",
+      "line": 460,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveScenes",
+      "line": 462,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange updateSceneDrafts",
+      "line": 463,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange updateSceneDrafts",
+      "line": 463,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick rebuildVideo",
+      "line": 464,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAgentPanel",
+      "line": 468,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelect setSelectedStageId",
+      "line": 468,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSaved refresh",
+      "line": 472,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setModal",
+      "line": 477,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChanged refresh",
+      "line": 477,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose if",
+      "line": 478,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick makeStylePrivate",
+      "line": 484,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setModal",
+      "line": 484,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick shareStyleFile",
+      "line": 484,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose if",
+      "line": 486,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange readImportFile",
+      "line": 487,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setModal",
+      "line": 492,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick importStyleFile",
+      "line": 492,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setModal",
+      "line": 494,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit updateStyle",
+      "line": 494,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setModal",
+      "line": 494,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setModal",
+      "line": 495,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAddStyle openAddStyle",
+      "line": 495,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSave saveRoutine",
+      "line": 495,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onCancel setModal",
+      "line": 495,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose closeAddStyle",
+      "line": 496,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit saveNewStyle",
+      "line": 496,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick closeAddStyle",
+      "line": 496,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setModal",
+      "line": 497,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setModal",
+      "line": 497,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick show",
+      "line": 535,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOpen",
+      "line": 536,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setQuery",
+      "line": 536,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick choose",
+      "line": 536,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick toggleFavorite",
+      "line": 536,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOpen",
+      "line": 536,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick step.onClick",
+      "line": 547,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClick",
+      "line": 550,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClick",
+      "line": 551,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClick",
+      "line": 552,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onChange",
+      "line": 553,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpen",
+      "line": 555,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onBack",
+      "line": 568,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClick",
+      "line": 584,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onFavorite",
+      "line": 586,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onUpdate",
+      "line": 591,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onShare",
+      "line": 591,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onUse",
+      "line": 591,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpen",
+      "line": 594,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpen",
+      "line": 594,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick video.status",
+      "line": 594,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick video.status",
+      "line": 594,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpen",
+      "line": 595,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onRun",
+      "line": 595,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSelect",
+      "line": 596,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClick",
+      "line": 598,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onMouseDown if",
+      "line": 599,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 599,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "video-search",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "video-search-input",
+      "line": 438,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "scene-plan",
+      "line": 462,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "workflow-stages",
+      "line": 468,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "review-modes",
+      "line": 553,
+      "file": "src/App.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/ComposerStylePicker.css",
+      "file": "src/ComposerStylePicker.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/ComposerStylePicker.tsx",
+      "file": "src/ComposerStylePicker.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAddStyle",
+      "line": 39,
+      "file": "src/ComposerStylePicker.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOpen",
+      "line": 42,
+      "file": "src/ComposerStylePicker.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOpen",
+      "line": 48,
+      "file": "src/ComposerStylePicker.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setQuery",
+      "line": 49,
+      "file": "src/ComposerStylePicker.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick chooseStyle",
+      "line": 50,
+      "file": "src/ComposerStylePicker.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setOpen",
+      "line": 52,
+      "file": "src/ComposerStylePicker.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/ExportPanel.tsx",
+      "file": "src/ExportPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "field",
+      "value": "format",
+      "line": 28,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "filename",
+      "line": 29,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "fourK",
+      "line": 30,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "captions",
+      "line": 31,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "audio",
+      "line": 32,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "field",
+      "value": "shots",
+      "line": 33,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit exportFiles",
+      "line": 26,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 37,
+      "file": "src/ExportPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/index.css",
+      "file": "src/index.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/main.tsx",
+      "file": "src/main.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/ModelChooser.css",
+      "file": "src/ModelChooser.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/RoutineSetup.css",
+      "file": "src/RoutineSetup.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/RoutineSetup.tsx",
+      "file": "src/RoutineSetup.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit submit",
+      "line": 63,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick changeStep",
+      "line": 64,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setName",
+      "line": 75,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setChannel",
+      "line": 76,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPrompt",
+      "line": 77,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setStyleId",
+      "line": 84,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAddStyle",
+      "line": 84,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onAddStyle",
+      "line": 84,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange const",
+      "line": 85,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDuration",
+      "line": 85,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setReview",
+      "line": 86,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSchedule",
+      "line": 89,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSchedule",
+      "line": 89,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick toggleDay",
+      "line": 90,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSchedule",
+      "line": 91,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSchedule",
+      "line": 91,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange undefined",
+      "line": 92,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setIdeas",
+      "line": 93,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange updateSpace",
+      "line": 98,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSpaces",
+      "line": 98,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSpaces",
+      "line": 99,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSpaceIndex",
+      "line": 102,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange updateInstructions",
+      "line": 103,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick step",
+      "line": 105,
+      "file": "src/RoutineSetup.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/routineTypes.ts",
+      "file": "src/routineTypes.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/RoutineWorkspace.tsx",
+      "file": "src/RoutineWorkspace.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSelectRoutine",
+      "line": 44,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onEdit",
+      "line": 44,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onEdit",
+      "line": 46,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setZoom",
+      "line": 49,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setZoom",
+      "line": 49,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick toggleFullscreen",
+      "line": 49,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedAgentId",
+      "line": 50,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedAgentId",
+      "line": 51,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit submitPrompt",
+      "line": 53,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setVideoPrompt",
+      "line": 53,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onEdit",
+      "line": 54,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onRun",
+      "line": 62,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onVideo",
+      "line": 63,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "routine-live-prompt",
+      "line": 53,
+      "file": "src/RoutineWorkspace.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/RunGuidance.css",
+      "file": "src/RunGuidance.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "src/RunGuidance.tsx",
+      "file": "src/RunGuidance.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSubmit submit",
+      "line": 67,
+      "file": "src/RunGuidance.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDraft",
+      "line": 69,
+      "file": "src/RunGuidance.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "src/StyleTransfer.css",
+      "file": "src/StyleTransfer.css",
+      "line": 1
+    }
+  ]
+}
