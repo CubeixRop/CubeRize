@@ -4,10 +4,11 @@ CubeRize is an open-source, local-first desktop app for making long-form and
 short-form videos. It follows the supplied CubeRize design board and uses local
 skills as reusable styles. It does not reproduce a commercial product.
 
-See [the 0.1.1 release notes](CHANGELOG.md) for recent changes and current
-package requirements. The Windows release includes its Python service and media
-tools; extract the complete archive and open `CubeRize.exe`. Source development
-uses the prerequisites below.
+See [the 0.1.2 release](https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.2)
+and [changelog](CHANGELOG.md) for the Routines office redesign and current package
+requirements. The Windows release includes its Python service and media tools;
+extract the complete archive and open `CubeRize.exe`. Source development uses the
+prerequisites below.
 
 ## Current scope
 
@@ -26,7 +27,26 @@ The interface follows the supplied CubeRize design board. It includes:
   use that style read the replacement on future runs, while existing video
   records keep their original style/skill snapshot.
 - Routine setup follows the board's six steps: channel label, YouTube connection status, style and format, schedule and idea source, production spaces, and per-agent instructions. Routine runs can be started manually or scheduled by weekday, local time, and daily count. Schedules run while CubeRize is open and collapse missed times to one catch-up run after restart. Only the saved idea list is supported as a schedule source; recording folders and Channel Manager picks remain unavailable.
-- A routine workspace with an ordered space-and-agent canvas, clickable role inspector, zoom/fullscreen, idea queue, schedule status, recent videos, and a “Make a video now” prompt. Board labels and arrows are represented as navigation; unsupported YouTube account and publishing behavior is clearly left unconnected.
+- A routine workspace matching the later office screenshot: a dotted dark canvas,
+  six furnished isometric agent rooms, small robot agents, floating clickable
+  room labels, a compact production path, zoom/fullscreen, and a glass activity
+  inspector. Room, path, and agent-list controls select the same saved role
+  instructions. The toolbar starts the next saved idea; the prompt composer
+  starts a video from new direction. Routine/space selection, setup, idea queue,
+  schedule state, actual run stages, videos, and review actions remain available.
+  Waiting items show their video title and required stage action; failed prompt
+  submissions preserve the draft. YouTube remains explicitly unconnected.
+- A macOS-inspired sidebar and Settings dialog, with Home navigation and no
+  workspace breadcrumbs or account footer. Settings contains AI connection,
+  model selection, light/dark/system themes, gradient colors and intensity,
+  interface fonts, and an animations switch that also respects reduced motion.
+  Appearance is stored in the local database and survives desktop restarts.
+- Per-agent effort and thinking choices in routine setup, limited to documented
+  options for the selected official provider/model. Unknown gateways use
+  Automatic. MCP runs carry a requested preference controlled by the assistant
+  host. See [agent modes](docs/agent-modes.md) for the exact distinction.
+- A Codex identification mark appears on a room agent when its MCP client reports
+  Codex. Generic assistants and offline stages keep the ordinary room agent.
 - A Videos library with building, done, and all states, plus channel and style
   filtering, new-video creation, fine-tuning/editor entry, and export format
   selection.
@@ -41,9 +61,12 @@ form immediately. `CUBERIZE_AI_API_KEY` is optional for local providers. For an
 automatic connection at launch, supply it through a process environment or secret
 manager. Provider setup never stores the key in a file or database. The model
 chooser reads available IDs from the provider /models endpoint, verifies model
-changes, and stores favorites in this browser profile. Reasoning-level and
-Standard/Faster build choices remain unavailable because provider behavior is
-not specified by the board or common to the OpenAI-compatible adapter. Without
+changes, and stores favorites in this browser profile. Effort/thinking controls
+are available in routine setup for recognized provider/model contracts; unknown
+models use Automatic. Standard/Faster build-speed choices remain undefined.
+For MCP runs, effort is a preference sent to the assistant host; CubeRize cannot
+change the host's runtime controls.
+The official Anthropic endpoint uses native Messages requests. Without
 a configured provider, the UI reports offline mode: the user's brief is used as
 narration and scenes are segmented locally. That path does not claim to have
 written or storyboarded with a model.
@@ -136,8 +159,8 @@ loopback and do not expose it as a multi-user service.
 
 ## GitHub and secrets
 
-The intended upstream repository is a **public** repository named `CubeRize`.
-Before publishing, make a valid GitHub token available to the local GitHub CLI
+The upstream [CubeixRop/CubeRize](https://github.com/CubeixRop/CubeRize) is public.
+For maintainers publishing releases, make a valid GitHub token available to the local GitHub CLI
 through the host's secret manager or the Codex process environment as
 `GH_TOKEN` or `GITHUB_TOKEN`. Restart the Codex process after configuring the
 secret, then verify it with `gh auth status`. Never paste a token into chat,
@@ -154,7 +177,7 @@ glyphs without a readable font-family name. The app was already configured for
 Inter, so it bundles that font locally rather than relying on a machine-installed
 fallback. The exact Figma font cannot be verified from this PDF export.
 Exact agent behavior outside configured model stages, reference-analysis fidelity
-beyond sampled frames, provider-specific reasoning/build-speed controls,
+beyond sampled frames, unsupported provider/host controls and build-speed modes,
 YouTube linking and publishing, multi-user identity and permissions, and the
 observable definitions of the two named styles remain open. Do not treat a
 successful local render as publication to YouTube.

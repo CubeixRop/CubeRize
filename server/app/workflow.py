@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from .agents import ChatCompletionClient
-from .schemas import AgentTaskRecord, RunGuidanceMessage, Scene, StageRecord, StageState, Video, WorkflowRun
+from .schemas import AgentMode, AgentTaskRecord, RunGuidanceMessage, Scene, StageRecord, StageState, Video, WorkflowRun
 
 RunLoader = Callable[[str], WorkflowRun | None]
 VideoLoader = Callable[[str], Video | None]
@@ -21,6 +21,11 @@ AgentTaskLoader = Callable[[str], AgentTaskRecord | None]
 
 STAGES = ("script", "storyboard", "visuals", "audio", "assembly", "qa")
 MODEL_STAGES = ("script", "storyboard", "visuals")
+
+
+def agent_mode_for_stage(run: WorkflowRun, stage_id: str) -> AgentMode:
+    """The last space with explicit settings supplies this role's mode."""
+    return next((space.agent_modes[stage_id] for space in reversed(run.spaces_snapshot) if stage_id in space.agent_modes), AgentMode())
 
 
 def _read_json_object(text: str) -> dict:
@@ -186,16 +191,39 @@ class WorkflowManager:
             if run and run.state == StageState.QUEUED and not (event and event.is_set()):
                 self.submit(run_id)
 
-    def get_agent_task(self, run_id: str) -> AgentTaskRecord | None:
+    def get_agent_task(self, run_id: str, assistant_identity: str | None = None) -> AgentTaskRecord | None:
         run = self.load_run(run_id)
         if run is None or run.agent_mode != "assistant" or run.state != StageState.WAITING_AGENT:
             return None
         stage = next((item for item in run.stages if item.state == StageState.WAITING_AGENT), None)
         if stage is None or self.load_agent_task is None:
             return None
-        return self.load_agent_task(self._agent_task_id(run_id, stage.id))
+        task = self.load_agent_task(self._agent_task_id(run_id, stage.id))
+        if task is not None and assistant_identity is not None:
+            return self._record_assistant_identity(task, assistant_identity)
+        return task
 
-    def submit_agent_output(self, run_id: str, request_id: str, output: str) -> WorkflowRun:
+    def _record_assistant_identity(self, task: AgentTaskRecord, identity: str | None) -> AgentTaskRecord:
+        """Store client-reported display identity only on the pending model stage."""
+        if identity not in {None, "codex", "other"}:
+            raise ValueError("Unknown assistant identity")
+        with self._lock:
+            run = self.load_run(task.run_id)
+            if run is None or run.state != StageState.WAITING_AGENT or task.status != "pending":
+                return task
+            stages = list(run.stages)
+            index = next((index for index, stage in enumerate(stages) if stage.id == task.stage_id and stage.state == StageState.WAITING_AGENT), None)
+            if index is None:
+                return task
+            if task.assistant_identity == identity and stages[index].assistant_identity == identity:
+                return task
+            updated = task.model_copy(update={"assistant_identity": identity})
+            self.save_agent_task("agent_task", updated)
+            stages[index] = stages[index].model_copy(update={"assistant_identity": identity})
+            self.save_run("run", run.model_copy(update={"stages": stages, "updated_at": datetime.now(timezone.utc)}))
+            return updated
+
+    def submit_agent_output(self, run_id: str, request_id: str, output: str, assistant_identity: str | None = None) -> WorkflowRun:
         if self.load_agent_task is None or self.save_agent_task is None:
             raise ValueError("Assistant handoff storage is unavailable")
         task = self.load_agent_task(request_id)
@@ -210,6 +238,7 @@ class WorkflowManager:
             raise ValueError("Assistant task already has an output")
         if len(output.strip()) == 0 or len(output) > 40000:
             raise ValueError("Assistant output must contain 1 to 40,000 characters")
+        task = self._record_assistant_identity(task, assistant_identity)
         self.save_agent_task("agent_task", task.model_copy(update={"status": "submitted", "output": output}))
         with self._lock:
             current = self._futures.get(run_id)
@@ -240,9 +269,11 @@ class WorkflowManager:
         task_id = self._agent_task_id(run_id, stage_id)
         task = self.load_agent_task(task_id)
         if task is None:
+            run = self.load_run(run_id)
             task = AgentTaskRecord(
                 id=task_id, run_id=run_id, stage_id=stage_id, system=system, user=user,
                 max_tokens=max_tokens, expected_output=expected_output,
+                requested_mode=agent_mode_for_stage(run, stage_id) if run else AgentMode(),
             )
             self.save_agent_task("agent_task", task)
             raise _AgentTaskPending()
@@ -353,6 +384,7 @@ class WorkflowManager:
             for space in run.spaces_snapshot
             if isinstance(space.agent_instructions.get(name), str) and space.agent_instructions[name].strip()
         ]
+        mode_settings = agent_mode_for_stage(run, name)
         if run.agent_mode == "assistant" and name in MODEL_STAGES:
             direction_result = {
                 "guidance_ids": guidance_ids,
@@ -418,6 +450,7 @@ class WorkflowManager:
                         "space_instructions": space_guidance,
                     }, ensure_ascii=False),
                     max_tokens=4000,
+                    **(mode_settings.model_dump() if mode_settings.effort != "auto" or mode_settings.thinking != "auto" else {}),
                 )
                 if len(narration) > 40000:
                     raise ValueError("The Script Writer returned more than 40,000 characters")
@@ -457,6 +490,7 @@ class WorkflowManager:
                         "space_instructions": space_guidance,
                     }, ensure_ascii=False),
                     max_tokens=6000,
+                    **(mode_settings.model_dump() if mode_settings.effort != "auto" or mode_settings.thinking != "auto" else {}),
                 )
                 raw_scenes = _read_json_object(response).get("scenes")
                 if not isinstance(raw_scenes, list) or not 1 <= len(raw_scenes) <= 32:
@@ -510,6 +544,7 @@ class WorkflowManager:
                         "scenes": [{"narration": scene.get("narration", "")} for scene in scenes],
                     }, ensure_ascii=False),
                     max_tokens=4000,
+                    **(mode_settings.model_dump() if mode_settings.effort != "auto" or mode_settings.thinking != "auto" else {}),
                 )
                 visuals = _read_json_object(response).get("visuals")
                 if not isinstance(visuals, list) or len(visuals) != len(scenes):

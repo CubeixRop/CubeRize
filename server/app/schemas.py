@@ -158,10 +158,17 @@ class RoutineSchedule(APIModel):
         return self
 
 
+class AgentMode(APIModel):
+    effort: Literal["auto", "none", "minimal", "low", "medium", "high", "xhigh", "max"] = "auto"
+    thinking: Literal["auto", "adaptive", "between_tools", "disabled", "enabled"] = "auto"
+    budget_tokens: int = Field(default=2048, ge=1024, le=16000)
+
+
 class RoutineSpace(APIModel):
     id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
     name: str = Field(min_length=1, max_length=100)
     agent_instructions: dict[str, str] = Field(default_factory=dict)
+    agent_modes: dict[str, AgentMode] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_instructions(self) -> "RoutineSpace":
@@ -169,6 +176,8 @@ class RoutineSpace(APIModel):
             raise ValueError("Unknown agent role")
         if any(len(text) > 4000 for text in self.agent_instructions.values()):
             raise ValueError("Agent instructions must be at most 4000 characters each")
+        if set(self.agent_modes) - {"script", "storyboard", "visuals"}:
+            raise ValueError("Only model agents have effort or thinking controls")
         return self
 
 
@@ -301,14 +310,18 @@ class AgentTaskRecord(APIModel):
     system: str
     user: str
     max_tokens: int
+    requested_mode: AgentMode = Field(default_factory=AgentMode)
+    mode_application: Literal["host-controlled"] = "host-controlled"
     expected_output: str
     status: Literal["pending", "submitted"] = "pending"
     output: str | None = None
+    assistant_identity: Literal["codex", "other"] | None = None
 
 
 class AgentOutputInput(APIModel):
     request_id: str = Field(min_length=1, max_length=100)
     output: str = Field(min_length=1, max_length=40000)
+    assistant_identity: Literal["codex", "other"] | None = None
 
 
 class StageRecord(APIModel):
@@ -317,6 +330,7 @@ class StageRecord(APIModel):
     artifact_refs: list[str] = Field(default_factory=list)
     result: dict[str, Any] = Field(default_factory=dict)
     error: str | None = None
+    assistant_identity: Literal["codex", "other"] | None = None
 
 
 class RunGuidanceInput(APIModel):

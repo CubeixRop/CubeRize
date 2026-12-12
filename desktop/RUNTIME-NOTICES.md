@@ -18,8 +18,8 @@ runtime components retain their upstream licenses.
   not application-owned code. The selected build uses libx264 and is GPL
   licensed. `ffmpeg/LICENSE`, the dependency license texts, `ffmpeg/provenance.json`,
   and `ffmpeg/build-configuration.txt` preserve the license terms, exact source
-  commits, external-library identities, and configuration. The official 0.1.1
-  release builds FFmpeg, x264, and zlib from the supplied source archive; it does
+  commits, external-library identities, and configuration. The official Windows
+  release uses FFmpeg, x264, and zlib built from the supplied source archive; it does
   not redistribute the development machine's full third-party codec build.
   `ffmpeg/provenance.json` records the binary SHA-256 values and source URL.
   Release builds also include `ffmpeg/SOURCE-MANIFEST.json`, identifying the

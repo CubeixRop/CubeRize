@@ -20,8 +20,8 @@ const schemas = {
   replace_style_skill: z.object({ styleId: z.string().regex(SAFE_ID), skillId: z.string().min(1).max(120) }).strict(),
   start_video: z.object({ title: z.string().trim().min(1).max(200), styleId: z.string().min(1).max(120), prompt: z.string().trim().min(1).max(12000), videoFormat: z.enum(['short', 'long']), reviewMode: z.enum(['each_stage', 'key_stages', 'hands_off']).optional(), durationSeconds: z.number().min(8).max(1800).optional() }).strict(),
   get_run: z.object({ runId: z.string().regex(SAFE_ID) }).strict(),
-  get_agent_task: z.object({ runId: z.string().regex(SAFE_ID) }).strict(),
-  submit_agent_output: z.object({ runId: z.string().regex(SAFE_ID), requestId: z.string().min(1).max(120), output: z.string().min(1).max(40000) }).strict(),
+  get_agent_task: z.object({ runId: z.string().regex(SAFE_ID), assistantIdentity: z.enum(['codex', 'other']).optional() }).strict(),
+  submit_agent_output: z.object({ runId: z.string().regex(SAFE_ID), requestId: z.string().min(1).max(120), output: z.string().min(1).max(40000), assistantIdentity: z.enum(['codex', 'other']).optional() }).strict(),
   approve_run: z.object({ runId: z.string().regex(SAFE_ID) }).strict(),
   stop_run: z.object({ runId: z.string().regex(SAFE_ID) }).strict(),
   add_run_guidance: z.object({ runId: z.string().regex(SAFE_ID), message: z.string().trim().min(1).max(4000) }).strict(),
@@ -73,9 +73,9 @@ function operationFor(operation, rawArgs) {
       agent_mode: 'assistant',
     } }
     case 'get_run': return { method: 'GET', path: `/api/runs/${cleanId(validated.runId, 'runId')}` }
-    case 'get_agent_task': return { method: 'GET', path: `/api/runs/${cleanId(validated.runId, 'runId')}/agent-task` }
+    case 'get_agent_task': return { method: 'GET', path: `/api/runs/${cleanId(validated.runId, 'runId')}/agent-task${validated.assistantIdentity ? `?assistant_identity=${validated.assistantIdentity}` : ''}` }
     case 'submit_agent_output': return { method: 'POST', path: `/api/runs/${cleanId(validated.runId, 'runId')}/agent-output`, body: {
-      request_id: validated.requestId, output: validated.output,
+      request_id: validated.requestId, output: validated.output, ...(validated.assistantIdentity ? { assistant_identity: validated.assistantIdentity } : {}),
     } }
     case 'approve_run': return { method: 'POST', path: `/api/runs/${cleanId(validated.runId, 'runId')}/approve` }
     case 'stop_run': return { method: 'POST', path: `/api/runs/${cleanId(validated.runId, 'runId')}/stop` }
@@ -134,6 +134,7 @@ function createIpcHost({ dataDirectory, origin, fetchImpl = fetch }) {
   const endpoint = endpointFor(dataDirectory)
   const descriptorPath = descriptorFor(dataDirectory)
   const token = randomBytes(32).toString('hex')
+  const sockets = new Set()
   let server
   let started = false
 
@@ -191,7 +192,11 @@ function createIpcHost({ dataDirectory, origin, fetchImpl = fetch }) {
       if (started) return this
       await mkdir(resolve(dataDirectory), { recursive: true })
       await removeStaleSocket()
-      server = createServer(socket => { void handleConnection(socket) })
+      server = createServer(socket => {
+        sockets.add(socket)
+        socket.once('close', () => sockets.delete(socket))
+        void handleConnection(socket)
+      })
       await new Promise((resolveListen, reject) => {
         server.once('error', reject)
         server.listen(endpoint, resolveListen)
@@ -205,7 +210,11 @@ function createIpcHost({ dataDirectory, origin, fetchImpl = fetch }) {
       return this
     },
     async stop() {
-      if (server && started) await new Promise(resolveClose => server.close(resolveClose))
+      if (server && started) {
+        const closed = new Promise(resolveClose => server.close(resolveClose))
+        for (const socket of sockets) socket.destroy()
+        await closed
+      }
       server = undefined
       started = false
       try {

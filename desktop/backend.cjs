@@ -106,7 +106,9 @@ async function startBackend({ serverDirectory, dataDirectory, environment = proc
       stop()
       throw new Error('The CubeRize assistant connection could not start. Reopen CubeRize and retry.')
     }
-    return { origin, child, health, assistant, stop: async () => { await assistant.stop(); stop() } }
+    return { origin, child, health, assistant, stop: async () => {
+      try { await assistant.stop() } finally { stop() }
+    } }
   } catch (error) {
     stop()
     throw error

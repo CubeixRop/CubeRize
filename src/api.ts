@@ -54,7 +54,8 @@ export type Routine = {
   scheduler_error: string | null
   owner_id: string
 }
-export type RoutineSpace = { id: string; name: string; agent_instructions: Partial<Record<'script' | 'storyboard' | 'visuals' | 'audio' | 'assembly' | 'qa', string>> }
+export type AgentMode = { effort: 'auto' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'; thinking: 'auto' | 'adaptive' | 'between_tools' | 'disabled' | 'enabled'; budget_tokens: number }
+export type RoutineSpace = { id: string; name: string; agent_instructions: Partial<Record<'script' | 'storyboard' | 'visuals' | 'audio' | 'assembly' | 'qa', string>>; agent_modes?: Partial<Record<'script' | 'storyboard' | 'visuals', AgentMode>> }
 export type RoutineInput = Pick<Routine, 'name' | 'style_id' | 'video_format' | 'prompt' | 'review_mode' | 'duration_seconds' | 'ideas' | 'schedule' | 'channel' | 'spaces'>
 
 export type Scene = { id: string; narration: string; visual: string; duration_seconds: number }
@@ -87,6 +88,7 @@ export type Stage = {
   artifact_refs: string[]
   result: Record<string, unknown>
   error?: string | null
+  assistant_identity?: 'codex' | 'other' | null
 }
 
 export type WorkflowRun = {

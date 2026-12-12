@@ -102,6 +102,27 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(style_response.status_code, 201, style_response.text)
         return style_response.json(), skill
 
+    def test_routine_modes_persist_and_assistant_tasks_keep_their_run_snapshot(self) -> None:
+        style, _ = self.create_style_fixture()
+        body = {"name": "Effort routine", "style_id": style["id"], "video_format": "short", "prompt": "A map opens.", "duration_seconds": 8,
+                "spaces": [{"id": "desk", "name": "Desk", "agent_modes": {"script": {"effort": "xhigh", "thinking": "auto"}}}]}
+        saved = self.client.post("/api/routines", json=body)
+        self.assertEqual(saved.status_code, 201, saved.text)
+        routine_id = saved.json()["id"]
+        loaded = self.client.get("/api/routines").json()[0]
+        self.assertEqual(loaded["spaces"][0]["agent_modes"]["script"]["effort"], "xhigh")
+        started = self.client.post("/api/runs", json={"title": "Snapshot", "style_id": style["id"], "video_format": "short", "prompt": "A map opens.", "duration_seconds": 8, "routine_id": routine_id, "agent_mode": "assistant"}).json()
+        task = self.wait_agent_task(started["id"], "script")
+        self.assertEqual(task["requested_mode"]["effort"], "xhigh")
+        self.assertEqual(task["mode_application"], "host-controlled")
+        body["spaces"][0]["agent_modes"]["script"]["effort"] = "low"
+        changed = self.client.put(f"/api/routines/{routine_id}", json=body)
+        self.assertEqual(changed.status_code, 200, changed.text)
+        current = self.client.get(f"/api/runs/{started['id']}").json()
+        self.assertEqual(current["spaces_snapshot"][0]["agent_modes"]["script"]["effort"], "xhigh")
+        self.assertEqual(self.client.get(f"/api/runs/{started['id']}/agent-task").json()["requested_mode"]["effort"], "xhigh")
+        self.client.post(f"/api/runs/{started['id']}/stop")
+
     def new_run(self, review: str = "key_stages") -> dict:
         style, _ = self.create_style_fixture()
         response = self.client.post("/api/runs", json={

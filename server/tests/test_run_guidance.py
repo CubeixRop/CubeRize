@@ -53,6 +53,36 @@ class RunGuidanceTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.manager.close(wait=True)
 
+    def test_assistant_identity_persists_on_the_claimed_stage_and_submitted_author_only(self) -> None:
+        self.run.agent_mode = "assistant"
+        self.run.review_mode = "each_stage"
+        self.run.state = StageState.QUEUED
+        tasks: dict[str, AgentTaskRecord] = {}
+
+        def save_run(_kind: str, run: WorkflowRun) -> None:
+            # Round-trip the persisted contract instead of relying on shared objects.
+            self.run = WorkflowRun.model_validate(run.model_dump())
+
+        self.manager.save_run = save_run
+        self.manager.load_agent_task = tasks.get
+        self.manager.save_agent_task = lambda _kind, task: tasks.__setitem__(task.id, AgentTaskRecord.model_validate(task.model_dump()))
+        self.manager._execute("run-1", threading.Event())
+        task = self.manager.get_agent_task("run-1", "codex")
+        self.assertEqual(task.assistant_identity, "codex")
+        self.assertEqual(self.run.stages[0].assistant_identity, "codex")
+        self.assertTrue(all(stage.assistant_identity is None for stage in self.run.stages[1:]))
+        self.assertEqual(self.manager.get_agent_task("run-1").assistant_identity, "codex")
+        with patch.object(self.manager, "submit"):
+            # A different host actually supplies the output, so its identity wins.
+            self.manager.submit_agent_output("run-1", task.id, "A paper map opens.", "other")
+        self.assertEqual(tasks[task.id].assistant_identity, "other")
+        self.manager._execute("run-1", threading.Event())
+        self.assertEqual(self.run.state, StageState.WAITING_REVIEW)
+        self.assertEqual(self.run.stages[0].assistant_identity, "other")
+        # Idempotent retries cannot relabel who supplied a completed stage.
+        self.manager.submit_agent_output("run-1", task.id, "A paper map opens.", "codex")
+        self.assertEqual(self.run.stages[0].assistant_identity, "other")
+
     def test_guidance_targets_next_unstarted_model_stage_and_is_persisted(self) -> None:
         added = self.manager.add_guidance("run-1", "Keep the script unchanged; use close-up map details in the storyboard.")
         self.assertEqual(added.guidance[0].applies_from_stage, "storyboard")

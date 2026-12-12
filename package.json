@@ -1,7 +1,7 @@
 {
   "name": "cuberize",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "main": "desktop/main.cjs",
   "scripts": {
@@ -17,9 +17,10 @@
   "dependencies": {
     "@fontsource/inter": "^5.3.1",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "lucide-react": "1.90.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zod": "3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

@@ -10,7 +10,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -48,6 +48,7 @@ from .schemas import (
 from .routine_scheduler import DueRoutine, RoutineScheduler
 from .analysis import AnalysisAsset, VideoAnalysis
 from .analysis_api import create_analysis_router
+from .appearance_api import create_appearance_router
 from .workflow import STAGES, WorkflowManager
 
 T = TypeVar("T")
@@ -202,11 +203,12 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="CubeRize API",
-    version="0.1.1",
+    version="0.1.2",
     description="Local single-user video production app. Bind the server to loopback only.",
     lifespan=lifespan,
 )
 app.include_router(create_analysis_router(MEDIA_ROOT, _save, _get, _all, _actor))
+app.include_router(create_appearance_router(_save, _get, _actor))
 
 
 @app.exception_handler(RequestValidationError)
@@ -619,13 +621,13 @@ def start_run(body: WorkflowStart, x_actor_id: str | None = Header(default=None)
 
 
 @app.get("/api/runs/{run_id}/agent-task", response_model=AgentTaskRecord)
-def get_agent_task(run_id: str, x_actor_id: str | None = Header(default=None)) -> AgentTaskRecord:
+def get_agent_task(run_id: str, x_actor_id: str | None = Header(default=None), assistant_identity: Literal["codex", "other"] | None = None) -> AgentTaskRecord:
     run = get_run(run_id, x_actor_id)
     if run.agent_mode != "assistant":
         raise HTTPException(status_code=409, detail="This workflow is using the configured provider")
     if _workflow is None:
         raise HTTPException(status_code=503, detail="Workflow worker is not ready")
-    task = _workflow.get_agent_task(run_id)
+    task = _workflow.get_agent_task(run_id, assistant_identity)
     if task is None:
         raise HTTPException(status_code=404, detail="No assistant task is waiting")
     return task
@@ -639,7 +641,7 @@ def submit_agent_output(run_id: str, body: AgentOutputInput, x_actor_id: str | N
     if _workflow is None:
         raise HTTPException(status_code=503, detail="Workflow worker is not ready")
     try:
-        return _workflow.submit_agent_output(run_id, body.request_id, body.output)
+        return _workflow.submit_agent_output(run_id, body.request_id, body.output, body.assistant_identity)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
 

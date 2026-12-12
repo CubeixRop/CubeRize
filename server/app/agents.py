@@ -1,8 +1,7 @@
-"""OpenAI-compatible text-agent client for local or hosted model endpoints.
+"""OpenAI-compatible and official Anthropic text-agent client.
 
-Credentials are read only from the process environment and are sent in an
-Authorization header. They are never returned by status helpers or included in
-exceptions.
+Credentials stay in the process environment or session memory and travel only
+in provider authentication headers. Status helpers and exceptions omit them.
 """
 
 from __future__ import annotations
@@ -10,6 +9,7 @@ from __future__ import annotations
 import json
 import ipaddress
 import os
+import re
 from dataclasses import dataclass, field
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -18,6 +18,49 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 class AgentProviderError(RuntimeError):
     """A safe-to-display provider failure without request or credential data."""
+
+
+def model_controls(config: "ProviderConfig") -> dict[str, object]:
+    """Conservative official-provider allowlist, reviewed against vendor docs.
+
+    A model name alone does not establish a gateway's parameter support.
+    Unknown endpoints/models therefore keep automatic controls only.
+    """
+    model = config.model.lower()
+    host = urlsplit(config.base_url).hostname
+    efforts = ["auto"]
+    thinking = ["auto"]
+    if host == "api.openai.com":
+        if re.fullmatch(r"gpt-6\.3-astra(?:-\d{4}-\d{2}-\d{2})?", model):
+            efforts += ["low", "medium", "high", "xhigh", "max"]
+        elif re.fullmatch(r"gpt-6\.1-sol(?:-\d{4}-\d{2}-\d{2})?", model):
+            efforts += ["low", "medium", "high", "xhigh", "max"]
+        elif re.fullmatch(r"gpt-5\.[25](?:-\d{4}-\d{2}-\d{2})?", model):
+            efforts += ["none", "low", "medium", "high", "xhigh"]
+        elif re.fullmatch(r"gpt-5\.1(?:-\d{4}-\d{2}-\d{2})?", model):
+            efforts += ["none", "low", "medium", "high"]
+        elif re.fullmatch(r"gpt-5(?:-mini|-nano)?(?:-\d{4}-\d{2}-\d{2})?", model):
+            efforts += ["minimal", "low", "medium", "high"]
+    elif host == "api.anthropic.com":
+        if re.fullmatch(r"claude-(?:opus|sonnet|haiku)-5-5(?:-\d{8})?|claude-(?:opus|sonnet)-5(?:-\d{8})?|claude-opus-4-[78](?:-\d{8})?|claude-(?:fable|mythos)-5(?:-[12])?(?:-\d{8})?", model):
+            efforts += ["low", "medium", "high", "xhigh", "max"]
+            thinking += ["adaptive"]
+            if model.startswith("claude-sonnet-5-5"):
+                thinking += ["between_tools"]
+            elif model.startswith("claude-haiku-5-5"):
+                thinking += ["disabled"]
+        elif re.fullmatch(r"claude-(?:opus|sonnet)-4-6(?:-\d{8})?", model):
+            efforts += ["low", "medium", "high", "max"]
+            thinking += ["adaptive", "disabled"]
+        elif re.fullmatch(r"claude-opus-4-5(?:-\d{8})?", model):
+            efforts += ["low", "medium", "high"]
+            thinking += ["enabled", "disabled"]
+        elif re.fullmatch(r"claude-(?:sonnet|haiku)-4-5(?:-\d{8})?", model):
+            thinking += ["enabled", "disabled"]
+    return {"effort_options": efforts, "thinking_options": thinking,
+            "thinking_required_at": ["xhigh", "max"] if model.startswith(("claude-sonnet-5-5", "claude-haiku-5-5")) and host == "api.anthropic.com" else [],
+            "scope": "provider", "model": config.model,
+            "note": "Automatic uses the model default. Unknown models or gateways expose automatic controls only."}
 
 
 @dataclass(frozen=True)
@@ -69,13 +112,17 @@ class ProviderConfig:
     def status(self) -> dict[str, object]:
         """Return harmless setup information; never expose URL or API key."""
         if self.configured:
-            return {"configured": True, "mode": "openai-compatible", "model": self.model}
+            return {"configured": True, "mode": self.protocol, "model": self.model, "controls": model_controls(self)}
         return {
             "configured": False,
             "mode": "offline",
             "model": None,
             "setup_hint": "Set CUBERIZE_AI_BASE_URL and CUBERIZE_AI_MODEL to enable model-backed agents.",
         }
+
+    @property
+    def protocol(self) -> str:
+        return "anthropic" if urlsplit(self.base_url).hostname == "api.anthropic.com" else "openai-compatible"
 
 
 _session_config: ProviderConfig | None = None
@@ -104,7 +151,10 @@ class ChatCompletionClient:
         if config.api_key:
             if "\r" in config.api_key or "\n" in config.api_key:
                 raise AgentProviderError("The configured provider credential is malformed.")
-            headers["Authorization"] = f"Bearer {config.api_key}"
+            if config.protocol == "anthropic":
+                headers.update({"x-api-key": config.api_key, "anthropic-version": "2023-06-01"})
+            else:
+                headers["Authorization"] = f"Bearer {config.api_key}"
         try:
             request = Request(f"{config.base_url}/models", headers=headers)
             with build_opener(_NoRedirectHandler).open(request, timeout=min(config.timeout_seconds, 15)) as response:
@@ -122,12 +172,17 @@ class ChatCompletionClient:
         models.add(config.model)
         return sorted(models)
 
-    def complete(self, system: str, user: str | list[dict[str, object]], *, max_tokens: int = 2400) -> str:
+    def complete(self, system: str, user: str | list[dict[str, object]], *, max_tokens: int = 2400,
+                 effort: str = "auto", thinking: str = "auto", budget_tokens: int = 2048) -> str:
         config = self.config
         if not config.configured:
             raise AgentProviderError("Model-backed agents are not configured.")
-        endpoint = f"{config.base_url}/chat/completions"
-        payload = json.dumps({
+        controls = model_controls(config)
+        if effort not in controls["effort_options"] or thinking not in controls["thinking_options"]:
+            raise AgentProviderError("This model or provider does not support the saved agent mode. Choose Automatic or update the routine's agent setup.")
+        if thinking in {"disabled", "between_tools"} and effort in controls["thinking_required_at"]:
+            raise AgentProviderError("This Claude effort level requires adaptive thinking. Choose Automatic or Adaptive thinking.")
+        data: dict[str, object] = {
             "model": config.model,
             "messages": [
                 {"role": "system", "content": system},
@@ -135,12 +190,37 @@ class ChatCompletionClient:
             ],
             "temperature": 0.7,
             "max_tokens": max_tokens,
-        }).encode("utf-8")
+        }
+        endpoint = f"{config.base_url}/chat/completions"
+        if config.protocol == "anthropic":
+            endpoint = f"{config.base_url}/messages"
+            data = {"model": config.model, "system": system, "messages": [{"role": "user", "content": _anthropic_content(user)}], "max_tokens": max(1024, max_tokens)}
+            if effort != "auto":
+                data["output_config"] = {"effort": effort}
+                data["max_tokens"] = max(8192 if effort in {"low", "medium"} else 32768, max_tokens)
+            if thinking != "auto":
+                if thinking == "enabled":
+                    if not 1024 <= budget_tokens <= 16000:
+                        raise AgentProviderError("Use a thinking budget from 1,024 to 16,000 tokens.")
+                    data["thinking"] = {"type": "enabled", "budget_tokens": budget_tokens}
+                    data["max_tokens"] = max(int(data["max_tokens"]), budget_tokens + max_tokens)
+                else:
+                    data["thinking"] = {"type": thinking}
+        elif len(controls["effort_options"]) > 1:
+            data.pop("temperature", None)
+            data.pop("max_tokens", None)
+            data["max_completion_tokens"] = max(8192, max_tokens)
+            if effort != "auto":
+                data["reasoning_effort"] = effort
+        payload = json.dumps(data).encode("utf-8")
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if config.api_key:
             if "\r" in config.api_key or "\n" in config.api_key:
                 raise AgentProviderError("The configured provider credential is malformed.")
-            headers["Authorization"] = f"Bearer {config.api_key}"
+            if config.protocol == "anthropic":
+                headers.update({"x-api-key": config.api_key, "anthropic-version": "2023-06-01"})
+            else:
+                headers["Authorization"] = f"Bearer {config.api_key}"
         try:
             request = Request(endpoint, data=payload, headers=headers, method="POST")
             opener = build_opener(_NoRedirectHandler)
@@ -158,12 +238,29 @@ class ChatCompletionClient:
             raise AgentProviderError("The configured model provider request is invalid.") from None
 
         try:
-            content = result["choices"][0]["message"]["content"]
+            content = "\n".join(item["text"] for item in result["content"] if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)) if config.protocol == "anthropic" else result["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise AgentProviderError("The configured model provider returned an unsupported response.") from None
         if not isinstance(content, str) or not content.strip():
             raise AgentProviderError("The configured model provider returned empty content.")
         return content.strip()
+
+
+def _anthropic_content(user: str | list[dict[str, object]]) -> str | list[dict[str, object]]:
+    if isinstance(user, str):
+        return user
+    blocks: list[dict[str, object]] = []
+    for item in user:
+        if item.get("type") == "text":
+            blocks.append({"type": "text", "text": str(item.get("text", ""))})
+        elif item.get("type") == "image_url":
+            image = item.get("image_url")
+            url = image.get("url") if isinstance(image, dict) else None
+            if not isinstance(url, str) or not re.fullmatch(r"data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+", url):
+                raise AgentProviderError("Claude image input requires a supported inline image.")
+            prefix, encoded = url.split(",", 1)
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": prefix[5:].split(";", 1)[0], "data": encoded}})
+    return blocks
 
 
 def provider_status() -> dict[str, object]:

@@ -44,8 +44,9 @@ MCP-capable hosts and the stage handoff details.
 
 ## Optional built-in provider agents
 
-CubeRize uses an OpenAI-compatible chat-completions endpoint for the Script
-Writer, Storyboard, and Visual Director. Configure these variables in the
+Open **Settings → AI connection** to connect OpenAI, Anthropic, or a compatible
+endpoint for the Script Writer, Storyboard, and Visual Director. The official
+Anthropic endpoint uses native Messages requests. You can also configure these variables in the
 environment that launches the desktop app:
 
 ```powershell
@@ -59,11 +60,19 @@ You can use a local OpenAI-compatible endpoint as well. A ChatGPT subscription
 or a custom GPT chat link is not an API endpoint. Provider API access and an
 enabled model are required for a hosted connection.
 
-The API key stays in the backend process environment. The desktop renderer has
+Session API keys stay in backend memory; launch keys come from its process environment. The desktop renderer has
 no Node.js access or bridge to environment variables. The app does not save
 keys to files, return them in provider status, or print backend output. Restart
 the desktop app after changing its environment. If no endpoint and model are
-configured, the visible offline mode remains available.
+configured, videos can use the supplied brief without claiming model output.
+
+## Appearance and window size
+
+Settings contains Light/Dark/System themes, gradient colors and intensity, UI
+font choices, and a switch for animations. The local database stores these
+non-secret choices across desktop restarts. Reduced motion on the device also
+disables animated transitions. The desktop window supports 760 × 560 and larger
+sizes; the office inspector scrolls below the room when space is narrow.
 
 ## Build an executable folder
 

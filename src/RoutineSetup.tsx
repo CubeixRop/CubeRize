@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import './RoutineSetup.css'
+import { agentModeControls, automaticAgentMode, modeLabels } from './agentModes'
+import type { AgentMode } from './api'
 import { newRoutineSpace, routineAgents, routineDayNames, type RoutineAgentId, type RoutineSchedule, type RoutineSetupValues, type RoutineSpace } from './routineTypes'
 
 type SetupStyle = { id: string; name: string; needsDefinition: boolean }
 const steps = ['The channel', 'YouTube', 'Style', 'Run on its own', 'Spaces', 'Agents']
 
-export default function RoutineSetup({ styles, initial, busy, onSave, onCancel, onAddStyle, addedStyleId }: { styles: SetupStyle[]; initial?: Partial<RoutineSetupValues>; busy: boolean; onSave: (values: RoutineSetupValues) => Promise<void>; onCancel: () => void; onAddStyle: () => void; addedStyleId: string }) {
+export default function RoutineSetup({ styles, initial, busy, onSave, onCancel, onAddStyle, addedStyleId, provider }: { provider?: unknown; styles: SetupStyle[]; initial?: Partial<RoutineSetupValues>; busy: boolean; onSave: (values: RoutineSetupValues) => Promise<void>; onCancel: () => void; onAddStyle: () => void; addedStyleId: string }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [channel, setChannel] = useState(initial?.channel ?? 'Main channel')
   const [styleId, setStyleId] = useState(initial?.style_id ?? styles.find(style => !style.needsDefinition)?.id ?? '')
@@ -23,6 +25,7 @@ export default function RoutineSetup({ styles, initial, busy, onSave, onCancel, 
   const ideaList = ideas.split('\n').map(idea => idea.trim()).filter(Boolean)
   const activeSpace = spaces[spaceIndex] ?? spaces[0]
   const previousAddedStyleId = useRef(addedStyleId)
+  const controls = agentModeControls(provider)
 
   useEffect(() => {
     if (addedStyleId === previousAddedStyleId.current || !styles.some(style => style.id === addedStyleId)) return
@@ -40,6 +43,12 @@ export default function RoutineSetup({ styles, initial, busy, onSave, onCancel, 
     if (!activeSpace) return
     updateSpace(activeSpace.id, { agent_instructions: { ...activeSpace.agent_instructions, [agentId]: instructions } })
   }
+  function updateMode(agentId: 'script' | 'storyboard' | 'visuals', update: Partial<AgentMode>) {
+    if (!activeSpace) return
+    const modes = { ...activeSpace.agent_modes }
+    modes[agentId] = { ...automaticAgentMode, ...modes[agentId], ...update }
+    updateSpace(activeSpace.id, { agent_modes: modes })
+  }
   function changeStep(next: number) { setError(''); setStep(next) }
   function validate(): boolean {
     if (!name.trim() || !channel.trim()) { setError('Add a routine name and a local channel label.'); setStep(0); return false }
@@ -49,6 +58,15 @@ export default function RoutineSetup({ styles, initial, busy, onSave, onCancel, 
     if (schedule.enabled && (!schedule.days.length || !schedule.local_time || !ideaList.length)) { setError('Choose at least one day, a local time, and add an idea to run on its own.'); setStep(3); return false }
     if (!ideaList.length && !prompt.trim()) { setError('Add an idea to the queue or shared direction for manual runs.'); setStep(3); return false }
     if (spaces.length < 1 || spaces.length > 8 || spaces.some(space => !space.name.trim())) { setError('Keep one to eight named spaces.'); setStep(4); return false }
+    if (controls.configured) {
+      for (const [index, space] of spaces.entries()) {
+        for (const mode of Object.values(space.agent_modes ?? {})) {
+          if (!mode || !controls.efforts.includes(mode.effort) || !controls.thinking.includes(mode.thinking) || !Number.isInteger(mode.budget_tokens) || mode.budget_tokens < 1024 || mode.budget_tokens > 16000 || (['disabled', 'between_tools'].includes(mode.thinking) && controls.thinkingRequiredAt.includes(mode.effort))) {
+            setError('A saved agent mode is unavailable for the connected model. Choose supported options or Automatic.'); setStep(5); setSpaceIndex(index); return false
+          }
+        }
+      }
+    }
     return true
   }
   async function submit(event: FormEvent) {
@@ -100,7 +118,18 @@ export default function RoutineSetup({ styles, initial, busy, onSave, onCancel, 
     </section>}
     {step === 5 && <section className="routine-setup-section" aria-label={`Agent instructions for ${activeSpace.name}`}>
       <div className="space-pagination"><span>Space {spaceIndex + 1} of {spaces.length}</span><div>{spaces.map((space, index) => <button type="button" key={space.id} className={spaceIndex === index ? 'space-page-selected' : ''} aria-label={`Configure ${space.name}`} aria-pressed={spaceIndex === index} onClick={() => setSpaceIndex(index)}>{index + 1}</button>)}</div></div>
-      <div className="routine-agent-instructions">{routineAgents.map(agent => <label key={agent.id}><span className="agent-instruction-label"><i className="agent-pixel-icon" aria-hidden="true"/><span><b>{agent.name}</b><small>{agent.description}</small></span></span><textarea value={activeSpace.agent_instructions[agent.id] ?? ''} maxLength={4000} rows={3} onChange={event => updateInstructions(agent.id, event.target.value)} placeholder={`Optional direction for ${agent.name.toLowerCase()}…`} aria-label={`${activeSpace.name} ${agent.name} instructions`}/></label>)}</div>
+      <div className="routine-agent-mode-note"><b>{controls.configured ? `Model: ${controls.model}` : 'Assistant effort requests'}</b><p>{controls.configured ? 'Effort and thinking options follow the connected provider and model. Automatic keeps its default.' : 'Effort is a request for assistant runs. Codex or Claude controls its own runtime settings; CubeRize cannot force a host effort level. Offline runs do not use model effort.'} The last space with explicit mode settings supplies that agent’s mode.</p></div>
+      <div className="routine-agent-instructions">{routineAgents.map(agent => {
+        const modelAgent = agent.id === 'script' || agent.id === 'storyboard' || agent.id === 'visuals' ? agent.id : null
+        const mode = modelAgent ? { ...automaticAgentMode, ...activeSpace.agent_modes?.[modelAgent] } : automaticAgentMode
+        return <div className="routine-agent-config" key={agent.id}><span className="agent-instruction-label"><i className="agent-pixel-icon" aria-hidden="true"/><span><b>{agent.name}</b><small>{agent.description}</small></span></span><div className="routine-agent-config-fields">
+          <label className="routine-agent-direction-label">Instructions<textarea value={activeSpace.agent_instructions[agent.id] ?? ''} maxLength={4000} rows={3} onChange={event => updateInstructions(agent.id, event.target.value)} placeholder={`Optional direction for ${agent.name.toLowerCase()}…`} aria-label={`${activeSpace.name} ${agent.name} instructions`}/></label>
+          {modelAgent ? <div className="routine-agent-mode-controls"><label>{controls.configured ? 'Effort' : 'Requested effort'}<select aria-label={`${activeSpace.name} ${agent.name} effort`} value={mode.effort} onChange={event => updateMode(modelAgent, { effort: event.target.value as AgentMode['effort'] })}>{!controls.efforts.includes(mode.effort) && <option value={mode.effort}>{modeLabels[mode.effort]} · unavailable</option>}{controls.efforts.map(value => <option value={value} key={value}>{modeLabels[value]}</option>)}</select></label>
+            {(controls.thinking.length > 1 || mode.thinking !== 'auto') && <label>Thinking<select aria-label={`${activeSpace.name} ${agent.name} thinking`} value={mode.thinking} onChange={event => updateMode(modelAgent, { thinking: event.target.value as AgentMode['thinking'] })}>{!controls.thinking.includes(mode.thinking) && <option value={mode.thinking}>{modeLabels[mode.thinking]} · unavailable</option>}{controls.thinking.map(value => <option value={value} key={value} disabled={['disabled', 'between_tools'].includes(value) && controls.thinkingRequiredAt.includes(mode.effort)}>{modeLabels[value]}</option>)}</select></label>}
+            {mode.thinking === 'enabled' && <label>Thinking token budget<input type="number" min={1024} max={16000} step={1024} value={mode.budget_tokens} aria-label={`${activeSpace.name} ${agent.name} thinking budget`} onChange={event => updateMode(modelAgent, { budget_tokens: Number(event.target.value) })}/></label>}
+          </div> : <small className="routine-local-agent-mode">Local tools · no model effort setting</small>}
+        </div></div>
+      })}</div>
     </section>}
     <div className="routine-setup-footer"><button type="button" className="quiet-button" onClick={() => step === 0 ? onCancel() : step === 5 && spaceIndex > 0 ? setSpaceIndex(spaceIndex - 1) : changeStep(step - 1)}>{step === 0 ? 'Cancel' : step === 5 && spaceIndex > 0 ? '‹ Previous space' : '‹ Back'}</button><button type="submit" className="primary-button" disabled={busy || (step === 5 && !styles.some(style => style.id === styleId && !style.needsDefinition))}>{busy ? 'Saving…' : step < 5 ? `${steps[step + 1]} →` : spaceIndex < spaces.length - 1 ? 'Next space →' : 'Save routine'}</button></div>
   </form>

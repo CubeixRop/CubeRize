@@ -48,7 +48,7 @@ function openExternal(url) {
 
 async function createWindow() {
   mainWindow = new BrowserWindow({
-    title: 'CubeRize', width: 1440, height: 960, minWidth: 1000, minHeight: 680,
+    title: 'CubeRize', width: 1440, height: 960, minWidth: 760, minHeight: 560,
     show: false, backgroundColor: '#0c0d10',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
@@ -66,7 +66,7 @@ async function createWindow() {
     for (let attempt = 0; attempt < 100 && !hasApp; attempt += 1) {
       hasApp = await mainWindow.webContents.executeJavaScript(`
         document.title.toLowerCase().includes('cuberize') &&
-        document.body.innerText.includes('Create video') &&
+        [...document.querySelectorAll('.nav-button')].some(item => item.getAttribute('aria-label') === 'Home') &&
         Boolean(document.querySelector('textarea')) &&
         [...document.querySelectorAll('button')].some(button => /Start creating|Make a video/.test(button.textContent))
       `)
@@ -86,7 +86,14 @@ else {
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
   })
-  app.on('before-quit', () => { quitting = true; backend?.stop() })
+  app.on('before-quit', event => {
+    event.preventDefault()
+    if (quitting) return
+    quitting = true
+    // Keep Electron's event loop alive until the named pipe closes and the
+    // private service tree stops. Quitting first strands those open handles.
+    void Promise.resolve(backend?.stop()).then(() => app.exit(0), () => app.exit(1))
+  })
   process.on('SIGINT', () => app.quit())
   process.on('SIGTERM', () => app.quit())
   app.on('window-all-closed', () => app.quit())
@@ -108,15 +115,15 @@ else {
       { label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }] },
     ]))
     await createWindow()
-  }).catch(() => {
+  }).catch(async () => {
     // Never include exception strings: a library error could contain provider
     // credentials. Setup instructions are safe and remain actionable.
     if (smokeTest) process.stderr.write('CubeRize desktop startup failed. Check Python, server requirements, and the frontend build.\n')
     else dialog.showErrorBox('CubeRize could not start', app.isPackaged
       ? 'Extract the complete CubeRize Windows archive to a writable folder and reopen CubeRize.exe. Keep the resources folder beside it. If the service still cannot start, download and extract a fresh copy.'
       : 'Build the interface with npm run build and install server/requirements.txt into Python 3. Set CUBERIZE_PYTHON to that Python executable if it is not on PATH. See desktop/README.md.')
-    backend?.stop()
-    app.exit(1)
+    quitting = true
+    try { await backend?.stop() } finally { app.exit(1) }
   })
 }
 }

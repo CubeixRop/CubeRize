@@ -4,6 +4,8 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { spawn } = require('node:child_process')
 const { existsSync } = require('node:fs')
+const { mkdtemp, rm } = require('node:fs/promises')
+const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 
 const executable = join(
@@ -12,7 +14,12 @@ const executable = join(
 )
 
 test('packaged CubeRize --mcp serves stdio MCP without opening CubeRize', { skip: !existsSync(executable) }, async () => {
-  const child = spawn(executable, ['--mcp'], { cwd: require('node:path').dirname(executable), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  const directory = await mkdtemp(join(tmpdir(), 'cuberize-packaged-mcp-'))
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    ['path', 'systemroot', 'windir', 'temp', 'tmp', 'appdata', 'localappdata', 'userprofile'].includes(key.toLowerCase()),
+  ))
+  environment.CUBERIZE_DATA_DIRECTORY = directory
+  const child = spawn(executable, ['--mcp'], { env: environment, cwd: require('node:path').dirname(executable), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   let stdout = ''
   let stderr = ''
   const lines = []
@@ -49,7 +56,7 @@ test('packaged CubeRize --mcp serves stdio MCP without opening CubeRize', { skip
     const result = await nextMessage()
     assert.equal(result.id, 2)
     assert.equal(result.result.isError, true)
-    assert.match(result.result.content[0].text, /Open CubeRize and leave it running/)
+    assert.match(result.result.content[0].text, /Open CubeRize(?: and|,) leave it running/)
     child.stdin.end()
     const exitCode = await new Promise((resolveExit, reject) => {
       const timer = setTimeout(() => reject(new Error(`Packaged MCP process did not exit after stdin closed. ${stderr}`)), 5000)
@@ -58,5 +65,6 @@ test('packaged CubeRize --mcp serves stdio MCP without opening CubeRize', { skip
     assert.equal(exitCode, 0)
   } finally {
     if (child.exitCode === null) child.kill()
+    await rm(directory, { recursive: true, force: true })
   }
 })

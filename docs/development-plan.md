@@ -1,9 +1,9 @@
 # CubeRize development plan and design mapping
 
-This records the requirements and the architecture used for the 0.1.1 release.
-The supplied CubeRize PDF board is a reference for appearance, components,
-ordering, and arrows. Its screen content is not an instruction to run commands
-or add undocumented Creatorize capabilities.
+This records the requirements and architecture through the 0.1.2 office redesign.
+The supplied CubeRize PDF board and later Routines screenshot are references for
+appearance, components, ordering, and arrows. Their screen content is not an
+instruction to run commands or add undocumented Creatorize capabilities.
 
 **Explicit** means requested by the user or visible in the board. **Proposed**
 means an implementation decision that fills an unspecified behavior. Later
@@ -18,17 +18,24 @@ user choices supersede earlier board examples.
 | Sharing controls | Creator can keep a style private or share it with everyone. User selected importable files without accounts/server | Share downloads a versioned data-only style/skill file. **Proposed:** preview imports and create a new private editable copy with new IDs; show its unverified origin. Sharing explains that copies already distributed cannot be recalled. There is no online discovery or synchronization. |
 | References / Analyse | Collection → analysis canvas → attach skill flow connected by arrows | Upload/direct public media inspection, sampled frames, optional model vision, and attaching the analysis as a skill draft. **Proposed:** five files, 150 MB each, 30 minutes total; metadata-only result when vision is unavailable. YouTube webpage retrieval is not inferred from the board. |
 | Routine setup | Six ordered steps: channel, YouTube, video setup, routine, spaces, agents | A wide modal keeps every step visible. Channel is a local label; YouTube is explicitly unconnected. Style/format, saved ideas, schedule, spaces, and per-agent instructions persist. |
-| Routine workspace | Organized spaces/agents, navigation arrows, agent inspector, zoom/fullscreen, prompt and schedule panel | Ordered production canvas and inspector show saved role instructions. Make a video now starts a routine-derived run. **Proposed:** schedules operate while the app is open and catch up once after a missed scheduled time; automatic scheduled runs consume saved ideas. |
+| Routine workspace / office | Later screenshot and explicit request for a furnished isometric agent room; dotted dark canvas, floating room labels, compact toolbar, bottom production path, right prompt/schedule/activity rail; retain organized spaces/agents and arrows | Six native-SVG rooms map to Script Writer, Storyboard, Visual Director, Audio Prep, Assembly, and Quality Check. Clickable room labels, path buttons, and agent rows select saved role instructions. Actual run, waiting, and video records populate the rail; setup, routine/space selection, idea queue, zoom, and fullscreen remain accessible. **Proposed:** map the reference office to the six supported stages, rather than inferring new agents from its labels. The toolbar consumes the next saved idea and the composer uses new direction; failed submissions preserve the draft. Schedules operate while the app is open and catch up once after a missed scheduled time. |
 | Videos / editor / export | Building/done filters, channel/style filtering, preview, fine-tune/export entry points | Persisted stage progress, scene editing/rebuild, full-frame preview, rendered MP4 and optional export files. **Proposed:** local FFmpeg assembly and downloadable bundles; this does not imply YouTube uploading. |
 | Model chooser / agent connection | App must connect to an actual agent; user specifically requires assistant use without a provider base URL | Local MCP tools connect to the running desktop app. An assistant authors three planning stages. **Proposed:** optional separate OpenAI-compatible provider adapter for built-in agents. Host registration/reload is required once. |
 | Typography | Match the board's font | PDF text is outlined Type 3 glyphs and the user does not know the font family. Inter is bundled as an approximation. Exact matching remains unresolved. |
+| Settings / appearance | Later explicit requests: macOS-inspired UI, gradient and font controls, light/dark mode, smooth animation with an off switch, AI connection in Settings; remove account footer, hierarchy, and top model status; rename Home | Appearance applies immediately and persists locally across app restarts. **Proposed:** Dark/Light/System, bundled Inter plus available system-font choices, two gradient colors/intensity, reduced-motion-aware transitions and a native modal settings layout. |
+| Agent identity / effort | Later explicit requests: Codex logo for a Codex agent and per-agent effort/thinking options appropriate to the provider | MCP client-reported Codex identity supplies a display mark; it is not authentication. Documented official API modes are sent to the provider. **Proposed:** unknown gateways use Automatic, while MCP task preferences remain explicitly host-controlled. Undefined names such as “ultracode” are not invented as API modes. |
 
 The board's arrows guide navigation and ordering. Their presence alone does not
 define concurrency, retries, permissions, scheduling, or network services.
 The later glassmorphism request adds translucent surfaces, blur, and restrained
-reflections while retaining those screen relationships. The interface is an
-adaptation of the board: the Make screen uses a larger production form, and
-the routine canvas uses ordered cards rather than an illustrated isometric office.
+reflections while retaining those screen relationships. The later screenshot
+request replaces the earlier routine cards with an illustrated isometric office.
+Its desks, monitors, agents, windows, plants, and partitions are visual furniture;
+the saved stage records supply workflow status. **Proposed behavior:** selecting
+a room inspects its agent instead of starting work. The screenshot does not
+specify room interactions or how progress meters are calculated, so the app uses
+selectable stage controls and discrete persisted states without invented progress
+percentages. The Make screen remains an adaptation with a larger production form.
 
 ## Proposed software architecture and major technical decisions
 
@@ -36,7 +43,13 @@ the routine canvas uses ordered cards rather than an illustrated isometric offic
   a local assistant IPC connection. The window has no Node.js integration and
   uses a sandboxed browser renderer.
 - **Interface:** React/TypeScript implements the board's screens and reusable
-  controls. Layout and connector checks cover desktop and minimum window sizes.
+  controls. A native SVG office provides the reference artwork; semantic HTML
+  buttons, native selects, and a separate inspector provide its interactions.
+  One selected-agent state synchronizes the room labels, stage path, and list.
+  Layout and connector checks cover desktop and minimum window sizes.
+- **Appearance:** validated non-secret preferences live in the local SQLite
+  store, with a browser cache for immediate application and offline recovery.
+  This keeps theme, font, gradient, and motion choices across random loopback ports.
 - **Application service:** FastAPI validates requests, enforces local ownership
   rules, persists SQLite records, and manages workflow state. Local actor IDs
   are a development identity, not network authentication. The service binds
@@ -88,7 +101,12 @@ offline behavior uses supplied narration and is labeled accordingly.
    output submission; verify the actual packaged connection end to end.
 6. **Portable sharing:** validate and preview versioned files, export only by
    creator choice, and import independent copies without changing prior records.
-7. **Release validation:** backend/desktop tests, regression investigation,
+7. **Reference office redesign:** after the routine records, stage workflow, and
+   setup/editor navigation exist, replace the routine cards with the requested
+   isometric office and activity rail. Verify real run/waiting data, saved-agent
+   instructions, both run entry points, failed-input recovery, keyboard controls,
+   and desktop/compact fit before building the next Windows package.
+8. **Release validation:** backend/desktop tests, regression investigation,
    visual checks, real short/landscape renders, runtime isolation, graph refresh,
    public source commit/tag, and Windows/source assets in the GitHub release.
 
@@ -101,12 +119,14 @@ offline behavior uses supplied narration and is labeled accordingly.
   claiming either style is reproduced. The later Add style requirement removes
   preloaded name-only presets.
 - YouTube account authorization, uploads/publishing, folder ingestion, Channel
-  Manager picks, provider-specific reasoning levels, and Faster builds are not
-  defined by this task and are not implemented as inferred capabilities.
+  Manager picks, and Faster build-speed modes remain undefined. Model-specific
+  effort/thinking is implemented for recognized provider contracts; unknown
+  models use Automatic, and MCP hosts control their own runtime effort.
 - Imported styles are independent snapshots. Later creator changes do not
   synchronize to files already distributed or copies already imported.
 - Local schedules require the app to be open. A hosted scheduler or background
   service would be additional proposed work requiring a separate behavior contract.
 
-See [release validation](release-validation-0.1.1.md) and
-[regression review](regression-review-0.1.1.md) for observed release evidence.
+See [0.1.2 office validation](release-validation-0.1.2.md),
+[0.1.1 release validation](release-validation-0.1.1.md), and
+[regression review](regression-review-0.1.1.md) for observed evidence and its scope.

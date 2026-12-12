@@ -1,66 +1,175 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { routineAgents, scheduleSummary, type RoutineSchedule, type RoutineSpace } from './routineTypes'
-import './RoutineSetup.css'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import type { WorkflowRun } from './api'
+import { routineAgents, scheduleSummary, type RoutineAgentId, type RoutineSchedule, type RoutineSpace } from './routineTypes'
+import RoutineOffice from './RoutineOffice'
+import { officeRoomLabels } from './officeRoomLabels'
+import codexMark from './assets/codex-mark.png'
+import Icon from './Icons'
+import './RoutineWorkspace.css'
 
 type RoutineView = { id: string; name: string; channel?: string; styleId: string; format: 'Short' | 'Long'; review: string; prompt: string; durationSeconds: number; ideas: string[]; schedule: RoutineSchedule; spaces?: RoutineSpace[]; scheduleError?: string | null; nextIdeaIndex?: number; lastRunAt?: string | null }
 type VideoItem = { id: string; title: string; created: string; status: string; routineId?: string | null }
+type Props = { routine: RoutineView; routines: RoutineView[]; styleName?: string; videos: VideoItem[]; runs?: WorkflowRun[]; agentConnected?: boolean; agentModel?: string; onEdit: () => void; onRun: () => void; onRunPrompt?: (prompt: string) => void | Promise<void>; onVideo: (videoId: string) => void; onSelectRoutine: (id: string) => void; onNewRoutine?: () => void }
+
+function WorkspaceIcon({ name }: { name: 'play' | 'settings' | 'youtube' | 'expand' | 'collapse' | 'arrow' | 'chevron' | 'check' | 'cpu' }) {
+  return <Icon name={name === 'chevron' ? 'down' : name === 'settings' ? 'sliders' : name} className="rw-icon" />
+}
 
 function formatDate(value?: string | null) {
-  if (!value) return 'No videos yet'
+  if (!value) return 'Not run yet'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
-export default function RoutineWorkspace({ routine, routines, styleName, videos, onEdit, onRun, onRunPrompt, onVideo, onSelectRoutine }: { routine: RoutineView; routines: RoutineView[]; styleName?: string; videos: VideoItem[]; onEdit: () => void; onRun: () => void; onRunPrompt?: (prompt: string) => void | Promise<void>; onVideo: (videoId: string) => void; onSelectRoutine: (id: string) => void }) {
-  const [zoom, setZoom] = useState(1)
-  const [selectedAgentId, setSelectedAgentId] = useState('script')
-  const [videoPrompt, setVideoPrompt] = useState('')
-  const spaces = routine.spaces?.length ? routine.spaces : [{ id: 'production', name: 'Production', agent_instructions: {} }]
-  const selectedAgent = routineAgents.find(agent => agent.id === selectedAgentId) ?? routineAgents[0]
-  const selectedInstruction = spaces.flatMap(space => {
-    const instruction = space.agent_instructions[selectedAgent.id as keyof typeof space.agent_instructions]
-    return instruction?.trim() ? [{ space: space.name, instruction }] : []
-  })
-  const runVideos = useMemo(() => videos.filter(video => video.routineId === routine.id).slice(0, 5), [videos, routine.id])
-  const nextIdea = routine.ideas[routine.nextIdeaIndex ?? 0]
-  const state = routine.scheduleError ? 'Needs attention' : routine.schedule.enabled ? 'Scheduled' : 'Manual runs'
+function stageLabel(state?: string) {
+  if (state === 'complete') return 'Done'
+  if (state === 'running') return 'Working'
+  if (state === 'waiting_review') return 'Review'
+  if (state === 'waiting_agent') return 'Your turn'
+  if (state === 'failed') return 'Failed'
+  if (state === 'stopped') return 'Stopped'
+  if (state === 'queued') return 'Queued'
+  return 'Ready'
+}
 
-  function toggleFullscreen() {
-    const canvas = document.getElementById(`routine-canvas-${routine.id}`)
-    if (!canvas) return
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void canvas.requestFullscreen()
+export default function RoutineWorkspace({ routine, routines, styleName, videos, runs = [], agentConnected = false, agentModel, onEdit, onRun, onRunPrompt, onVideo, onSelectRoutine, onNewRoutine }: Props) {
+  const [zoom, setZoom] = useState(1)
+  const [selectedAgentId, setSelectedAgentId] = useState<RoutineAgentId>('script')
+  const [selectedSpaceId, setSelectedSpaceId] = useState(routine.spaces?.[0]?.id ?? 'production')
+  const [videoPrompt, setVideoPrompt] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [promptError, setPromptError] = useState('')
+  const [canvasError, setCanvasError] = useState('')
+  const [fullscreen, setFullscreen] = useState(false)
+  const workspaceRef = useRef<HTMLElement>(null)
+  const promptId = useId()
+  const spaces = routine.spaces?.length ? routine.spaces : [{ id: 'production', name: 'Production', agent_instructions: {} } satisfies RoutineSpace]
+  const selectedSpace = spaces.find(space => space.id === selectedSpaceId) ?? spaces[0]
+  const selectedAgent = routineAgents.find(agent => agent.id === selectedAgentId) ?? routineAgents[0]
+  const selectedInstruction = selectedSpace.agent_instructions[selectedAgent.id]
+  const routineVideos = useMemo(() => videos.filter(video => video.routineId === routine.id), [videos, routine.id])
+  const routineRuns = useMemo(() => {
+    const ids = new Set(routineVideos.map(video => video.id))
+    return runs.filter(run => ids.has(run.video_id))
+  }, [runs, routineVideos])
+  const currentRun = routineRuns.find(run => !['complete', 'failed', 'stopped'].includes(run.state)) ?? routineRuns[0]
+  const waitingRuns = routineRuns.filter(run => ['waiting_review', 'waiting_agent'].includes(run.state))
+  const stageStates = Object.fromEntries(currentRun?.stages.map(stage => [stage.id, stage.state]) ?? []) as Partial<Record<RoutineAgentId, string>>
+  const codexAgentIds = currentRun?.agent_mode === 'assistant' ? currentRun.stages.filter(stage => ['script', 'storyboard', 'visuals'].includes(stage.id) && stage.assistant_identity === 'codex').map(stage => stage.id) : []
+  const nextIdea = routine.ideas[routine.nextIdeaIndex ?? 0]
+  const runIsActive = currentRun && !['complete', 'failed', 'stopped'].includes(currentRun.state)
+
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement === workspaceRef.current)
+    document.addEventListener('fullscreenchange', update)
+    return () => document.removeEventListener('fullscreenchange', update)
+  }, [])
+
+  async function toggleFullscreen() {
+    setCanvasError('')
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else if (workspaceRef.current?.requestFullscreen) await workspaceRef.current.requestFullscreen()
+      else setCanvasError('Fullscreen is unavailable in this window.')
+    } catch {
+      setCanvasError('Fullscreen is unavailable in this window. You can still zoom the office.')
+    }
   }
-  function submitPrompt(event: FormEvent) {
+
+  async function submitPrompt(event: FormEvent) {
     event.preventDefault()
     const text = videoPrompt.trim()
-    if (!text || !onRunPrompt) return
-    void onRunPrompt(text)
-    setVideoPrompt('')
+    if (!text || !onRunPrompt || submitting) return
+    setSubmitting(true)
+    setPromptError('')
+    try {
+      await onRunPrompt(text)
+      setVideoPrompt('')
+    } catch (error) {
+      setPromptError(error instanceof Error ? error.message : 'The video could not start. Try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  return <section className="routine-workspace">
-    <aside className="routine-list-sidebar" aria-label="Routine selection">{routines.map(item => <button key={item.id} className={item.id === routine.id ? 'routine-list-selected' : ''} onClick={() => onSelectRoutine(item.id)}><b>{item.name}</b><small>{item.schedule.enabled ? 'Scheduled' : 'Manual runs'}</small></button>)}<button className="routine-list-add" onClick={onEdit}>+ Edit selected</button></aside>
-    <div className="routine-workspace-main">
-      <header className="routine-workspace-heading"><div><span className="eyebrow">ROUTINE WORKSPACE · {state.toUpperCase()}</span><h2>{routine.name}</h2><p>{routine.channel ?? 'Local channel'} · {styleName ?? 'Style unavailable'} · {routine.format} · {routine.durationSeconds}s · {routine.review}</p></div><button className="quiet-button" onClick={onEdit}>Edit setup</button></header>
-      <div id={`routine-canvas-${routine.id}`} className="routine-room-layout">
-        <section className="routine-room-canvas" aria-label="Production agent canvas">
-          <div className="routine-canvas-toolbar"><span><i/> PRODUCTION SPACES · {spaces.length}</span><div><button type="button" onClick={() => setZoom(value => Math.max(.7, Math.round((value - .1) * 10) / 10))} aria-label="Zoom out">−</button><output>{Math.round(zoom * 100)}%</output><button type="button" onClick={() => setZoom(value => Math.min(1.4, Math.round((value + .1) * 10) / 10))} aria-label="Zoom in">+</button><button type="button" onClick={toggleFullscreen} aria-label="Toggle fullscreen">⛶</button></div></div>
-          <div className="routine-canvas-viewport"><div className="routine-canvas-grid" style={{ transform: `scale(${zoom})` }}>{spaces.map((space, spaceIndex) => <section className="routine-space-room" key={space.id}><header><span>{String(spaceIndex + 1).padStart(2, '0')}</span><b>{space.name}</b><small>{routineAgents.length} agents</small></header><div className="routine-agent-grid">{routineAgents.map((agent, agentIndex) => <button type="button" key={agent.id} className={selectedAgentId === agent.id ? 'routine-agent-node agent-node-selected' : 'routine-agent-node'} onClick={() => setSelectedAgentId(agent.id)} aria-pressed={selectedAgentId === agent.id}><span className="agent-node-number">{agentIndex + 1}</span><i className={`agent-node-light agent-${agent.id}`}/><b>{agent.shortName}</b><small>{space.agent_instructions[agent.id] ? 'Has instructions' : 'Default instructions'}</small></button>)}</div><div className="routine-space-exits"><span>Input <b>Idea</b></span><i aria-hidden="true">→</i><span>Output <b>Video</b></span></div></section>)}</div></div>
-          <div className="routine-agent-strip" aria-label="Select production agent">{routineAgents.map((agent, index) => <button key={agent.id} type="button" className={selectedAgentId === agent.id ? 'routine-agent-strip-selected' : ''} onClick={() => setSelectedAgentId(agent.id)}><span>{index + 1}</span>{agent.shortName}</button>)}</div>
-        </section>
-        <aside className="routine-live-panel"><div className="routine-live-title"><span className="eyebrow">MAKE A VIDEO NOW</span><h3>{routine.name}</h3></div><form onSubmit={submitPrompt}><label htmlFor="routine-live-prompt">What do you want?</label><textarea id="routine-live-prompt" value={videoPrompt} onChange={event => setVideoPrompt(event.target.value)} maxLength={12000} rows={4} placeholder="Describe an idea or say how to make the video…"/><div className="routine-prompt-context"><span>Style · {styleName ?? 'Unavailable'}</span><span>{routine.format} · {routine.durationSeconds}s</span></div><button className="primary-button" disabled={!onRunPrompt || !videoPrompt.trim()} type="submit">Make a video <span aria-hidden="true">→</span></button><small className="routine-provider-hint">Starts this local agent workflow; it does not upload to YouTube.</small></form>
-          <section className="routine-live-schedule"><span className="eyebrow">RUN ON ITS OWN</span><div className="routine-live-status"><i className={routine.schedule.enabled ? 'live-status-on' : ''}/><b>{routine.schedule.enabled ? 'On' : 'Off'}</b><button type="button" className="text-link" onClick={onEdit}>Settings →</button></div><p>{scheduleSummary(routine.schedule)}</p><small>{routine.scheduleError ? routine.scheduleError : `Next idea: ${nextIdea ?? 'Idea queue is empty'}`}</small><small>Runs while CubeRize is open · missed schedules catch up once at next start.</small></section>
-          <section className="routine-selected-agent"><span className="eyebrow">SELECTED AGENT · {selectedAgent.name.toUpperCase()}</span><p>{selectedAgent.description}</p>{selectedInstruction.length ? selectedInstruction.map(item => <div key={item.space}><b>{item.space}</b><p>{item.instruction}</p></div>) : <small>No custom instructions. The agent uses its default production handoff.</small>}</section>
-          <div className="routine-live-counts"><span>VIDEOS <b>{runVideos.length}</b></span><span>IDEAS <b>{routine.ideas.length}</b></span><span>SPACES <b>{spaces.length}</b></span></div>
-        </aside>
+  return <section ref={workspaceRef} id={`routine-canvas-${routine.id}`} className="routine-workspace routine-workspace-root routine-office-workspace" aria-label={`${routine.name} routine workspace`}>
+    <section className="rw-studio" aria-label="Production office">
+      <header className="rw-topbar">
+        <div className="rw-routine-picker"><span className="rw-routine-marker" aria-hidden="true" /><select aria-label="Select routine" value={routine.id} onChange={event => onSelectRoutine(event.target.value)}>{routines.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select><WorkspaceIcon name="chevron" /></div>
+        {onNewRoutine && <button className="rw-add-routine" type="button" onClick={onNewRoutine} aria-label="Create a routine" title="Create a routine">+</button>}
+        <span className="rw-youtube-status" title="YouTube is not connected. Videos are saved locally."><WorkspaceIcon name="youtube" /><span>YouTube not linked</span></span>
+        <div className="rw-top-actions"><button type="button" className="rw-setup-button" onClick={onEdit} aria-label="Set up routine" title="Set up routine"><WorkspaceIcon name="settings" /><span>Set up</span></button><button type="button" className="rw-make-button" onClick={onRun} title={nextIdea ? `Run next idea: ${nextIdea}` : 'Start a video using the saved routine direction'}><WorkspaceIcon name="play" /><span>Make a video</span></button></div>
+      </header>
+
+      <div className="rw-floor-bar"><div className="rw-floor-choice"><span className="rw-floor-glyph" aria-hidden="true">⌑</span>{spaces.length > 1 ? <><select aria-label="Select production space" value={selectedSpace.id} onChange={event => setSelectedSpaceId(event.target.value)}>{spaces.map(space => <option value={space.id} key={space.id}>{space.name}</option>)}</select><WorkspaceIcon name="chevron" /></> : <span>{selectedSpace.name}</span>}<small>{spaces.length > 1 ? `${spaces.indexOf(selectedSpace) + 1} / ${spaces.length}` : '6 agents'}</small></div><span className="rw-office-hint">Select a room to inspect its agent</span></div>
+
+      <div className="rw-office-viewport">
+        <div className="rw-office-scene" style={{ transform: `scale(${zoom})` }}>
+          <RoutineOffice selectedAgentId={selectedAgentId} stageStates={stageStates} codexAgentIds={codexAgentIds} />
+          <div className="rw-room-labels" aria-label="Select an agent room">{officeRoomLabels.map(room => {
+            const index = routineAgents.findIndex(agent => agent.id === room.id)
+            const agent = routineAgents[index]
+            return <button type="button" key={room.id} style={{ left: `${room.x}%`, top: `${room.y}%` }} className={`rw-room-label${selectedAgentId === agent.id ? ' rw-room-selected' : ''}`} aria-pressed={selectedAgentId === agent.id} onClick={() => setSelectedAgentId(agent.id)} title={`${agent.name}${codexAgentIds.includes(agent.id) ? ' · Codex' : ''} · ${stageLabel(stageStates[agent.id])}`}><span className="rw-room-number">{index + 1}</span><b>{agent.shortName}</b>{codexAgentIds.includes(agent.id) && <span className="rw-codex-brand"><img src={codexMark} alt="" />Codex</span>}{stageStates[agent.id] === 'running' && <span className="rw-room-working">Working</span>}</button>
+          })}</div>
+        </div>
       </div>
-      <div className="routine-workspace-flow" aria-label="Routine flow"><div><small>01 · IDEA SOURCE</small><b>My idea list · {routine.ideas.length} ideas</b></div><span aria-hidden="true">→</span><div><small>02 · VIDEO STYLE</small><b>{styleName ?? 'Choose a saved style'}</b></div><span aria-hidden="true">→</span><div><small>03 · OUTPUT</small><b>{routine.format} video · {routine.durationSeconds}s</b></div></div>
-      <div className="routine-workspace-content"><section><h3>Idea queue</h3>{routine.ideas.length ? <><ul className="routine-ideas">{routine.ideas.slice(0, 5).map((idea, index) => <li key={`${index}-${idea}`}><span>{String(index + 1).padStart(2, '0')}</span>{idea}</li>)}</ul><p className="routine-workspace-empty">{nextIdea ? `Next idea: “${nextIdea}”` : 'The idea list is empty. Add ideas in Edit setup to resume.'}</p></> : <p className="routine-workspace-empty">Add ideas in Edit setup for scheduled videos. A manual run uses the saved direction, or the routine name when no direction is saved.</p>}</section>
-        <section className="routine-workspace-schedule"><h3>Run on its own</h3><p>{scheduleSummary(routine.schedule)}</p>{routine.scheduleError && <p className="routine-runtime-error" role="alert">{routine.scheduleError}</p>}<p>Last run: <b>{formatDate(routine.lastRunAt)}</b></p><small>Scheduled runs need the app open. A missed schedule creates one catch-up video at the next app start. File ingestion and Channel Manager picks are not connected.</small></section></div>
-      <div className="routine-workspace-actions"><p>Editing the style changes future routine videos. Existing videos keep their saved skill snapshot.</p><button className="primary-button" onClick={onRun}>{nextIdea ? 'Run next idea' : 'Run now'} <span aria-hidden="true">→</span></button></div>
-      <section className="routine-recent-runs"><h3>Recent videos from this routine</h3>{runVideos.length ? runVideos.map(video => <button key={video.id} onClick={() => onVideo(video.id)}><b>{video.title}</b><span>{video.created} · {video.status}</span></button>) : <p className="routine-workspace-empty">No videos yet. The first video appears here after a manual or scheduled run.</p>}</section>
-    </div>
+
+      <footer className="rw-canvas-footer">
+        <div className="rw-zoom-controls" aria-label="Office view controls"><button type="button" onClick={() => setZoom(value => Math.max(.6, Math.round((value - .1) * 10) / 10))} disabled={zoom <= .6} aria-label="Zoom out">−</button><button type="button" className="rw-zoom-reset" onClick={() => setZoom(1)} title="Reset zoom" aria-label={`Reset zoom, currently ${Math.round(zoom * 100)} percent`}>{Math.round(zoom * 100)}%</button><button type="button" onClick={() => setZoom(value => Math.min(1.5, Math.round((value + .1) * 10) / 10))} disabled={zoom >= 1.5} aria-label="Zoom in">+</button><button type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}><WorkspaceIcon name={fullscreen ? 'collapse' : 'expand'} /></button></div>
+        <nav className="rw-production-path" aria-label="Numbered agent tasks">{routineAgents.map((agent, index) => <button type="button" key={agent.id} className={selectedAgentId === agent.id ? 'rw-path-selected' : ''} aria-pressed={selectedAgentId === agent.id} onClick={() => setSelectedAgentId(agent.id)} title={`${agent.name} · ${stageLabel(stageStates[agent.id])}`}><span>{index + 1}</span>{agent.shortName}{index !== routineAgents.length - 1 && <i aria-hidden="true">→</i>}</button>)}</nav>
+      </footer>
+      {canvasError && <p className="rw-canvas-error" role="status">{canvasError}</p>}
+    </section>
+
+    <aside className="rw-inspector" aria-label="Routine controls and activity">
+      <form className="rw-prompt-composer" onSubmit={event => void submitPrompt(event)}>
+        <div className="rw-section-heading"><label htmlFor={promptId}>Make a video now</label><span>your direction</span></div>
+        <div className="rw-prompt-field"><span aria-hidden="true">›</span><textarea id={promptId} value={videoPrompt} onChange={event => setVideoPrompt(event.target.value)} maxLength={12000} rows={3} placeholder="What do you want? Say the idea, the angle, the story. Your routine takes it from here." /></div>
+        {agentConnected && <div className="rw-model-line"><WorkspaceIcon name="cpu" /><span>{agentModel || 'Connected agent'}</span><span className="rw-model-state rw-model-connected">Connected</span></div>}
+        <div className="rw-prompt-bottom"><span className="rw-style-context" title={`${styleName ?? 'Style unavailable'} · ${routine.format} · ${routine.durationSeconds}s`}>{styleName ?? 'Style unavailable'}<small>{routine.format} · {routine.durationSeconds}s</small></span><button type="submit" className="rw-submit-button" disabled={!onRunPrompt || !videoPrompt.trim() || submitting}>{submitting ? 'Starting…' : 'Make video'}<WorkspaceIcon name="arrow" /></button></div>
+        {promptError && <p className="rw-inline-error" role="alert">{promptError}</p>}
+      </form>
+
+      <section className="rw-panel-section rw-schedule-section">
+        <div className="rw-section-heading"><h3>Run on its own</h3></div>
+        <div className="rw-schedule-status"><span className={`rw-schedule-switch${routine.schedule.enabled ? ' rw-schedule-on' : ''}`} aria-hidden="true"><i /></span><b>{routine.schedule.enabled ? 'On' : 'Off'}</b><button className="rw-small-button" type="button" onClick={onEdit}>Settings</button></div>
+        <p className="rw-next-run"><WorkspaceIcon name="play" />{routine.schedule.enabled ? scheduleSummary(routine.schedule) : 'Start a video whenever you have an idea.'}</p>
+        {routine.schedule.enabled && <p className="rw-panel-note">Runs while CubeRize is open. Missed schedules catch up once at the next start.</p>}
+        {routine.scheduleError && <p className="rw-inline-error" role="alert">{routine.scheduleError}</p>}
+      </section>
+
+      <section className="rw-panel-section">
+        <div className="rw-section-heading"><h3>Run</h3>{currentRun && <span className={`rw-run-state rw-state-${currentRun.state}`}>{currentRun.state === 'waiting_review' ? 'Awaiting approval' : stageLabel(currentRun.state)}</span>}</div>
+        {currentRun ? <button type="button" className="rw-run-link" onClick={() => onVideo(currentRun.video_id)}><span>{routineVideos.find(video => video.id === currentRun.video_id)?.title ?? currentRun.title}</span><WorkspaceIcon name="arrow" /></button> : <p className="rw-empty-line">No run yet. Give your agents an idea above.</p>}
+        {runIsActive && <p className="rw-panel-note">{currentRun.stages.filter(stage => stage.state === 'complete').length} of {currentRun.stages.length} stages complete</p>}
+      </section>
+
+      <section className="rw-panel-section">
+        <div className="rw-section-heading"><h3>Waiting on you</h3><span>{waitingRuns.length}</span></div>
+        {waitingRuns.length ? waitingRuns.map(run => {
+          const title = routineVideos.find(video => video.id === run.video_id)?.title ?? run.title
+          const waitingStage = run.stages.find(stage => stage.state === 'waiting_agent' || stage.state === 'waiting_review') ?? run.stages.filter(stage => stage.state === 'complete').at(-1)
+          const stageName = routineAgents.find(agent => agent.id === waitingStage?.id)?.shortName ?? waitingStage?.id.replaceAll('_', ' ')
+          const action = `${stageName ? `${stageName} · ` : ''}${run.state === 'waiting_review' ? 'needs approval' : 'handoff needed'}`
+          return <button type="button" className="rw-waiting-link" key={run.id} onClick={() => onVideo(run.video_id)} aria-label={`${title} — ${action}`} title={`${title} — ${action}`}><span><b>{title}</b><small>{action}</small></span><WorkspaceIcon name="arrow" /></button>
+        }) : <p className="rw-empty-line">Nothing. You're all caught up.</p>}
+      </section>
+
+      <section className="rw-panel-section">
+        <div className="rw-section-heading"><h3>Videos</h3><span>{routineVideos.length}</span></div>
+        {routineVideos.length ? <div className="rw-video-list">{routineVideos.slice(0, 3).map(video => <button type="button" key={video.id} onClick={() => onVideo(video.id)}><WorkspaceIcon name="play" /><span><b>{video.title}</b><small>{video.created} · {video.status.replaceAll('_', ' ')}</small></span><WorkspaceIcon name="arrow" /></button>)}</div> : <p className="rw-empty-line">No videos yet. Finished videos live here and in Videos.</p>}
+      </section>
+
+      <section className="rw-panel-section rw-spaces-section">
+        <div className="rw-section-heading"><h3>Spaces</h3><span>{routineAgents.length} agents</span></div>
+        {spaces.length > 1 && <label className="rw-inspector-space-picker"><span>Production space</span><select value={selectedSpace.id} onChange={event => setSelectedSpaceId(event.target.value)}>{spaces.map(space => <option value={space.id} key={space.id}>{space.name}</option>)}</select></label>}
+        <div className="rw-agent-rows">{routineAgents.map((agent, index) => <button type="button" key={agent.id} className={selectedAgentId === agent.id ? 'rw-agent-row-selected' : ''} aria-pressed={selectedAgentId === agent.id} onClick={() => setSelectedAgentId(agent.id)}><span className="rw-agent-row-arrow" aria-hidden="true">{selectedAgentId === agent.id ? '▾' : '▸'}</span><span className="rw-agent-row-name">{agent.shortName}</span><span className={`rw-agent-meter rw-meter-${stageStates[agent.id] ?? 'idle'}`} aria-hidden="true"><i /></span><span className="rw-agent-row-state">{stageLabel(stageStates[agent.id])}</span><span className="rw-sr-only">, stage {index + 1}</span></button>)}</div>
+        <div className="rw-agent-detail" aria-live="polite"><div><span className="rw-detail-number">{String(routineAgents.indexOf(selectedAgent) + 1).padStart(2, '0')}</span><h4>{selectedAgent.name}</h4><button type="button" className="rw-inline-edit" onClick={onEdit} title={`Edit ${selectedAgent.name} instructions`}>Edit</button></div>{codexAgentIds.includes(selectedAgent.id) && <span className="rw-codex-assignment"><img src={codexMark} alt="" />Codex<span>Assistant for this stage</span></span>}<p>{selectedAgent.description}</p><span className="rw-instruction-label">{selectedSpace.name} · saved instructions</span>{selectedInstruction?.trim() ? <p className="rw-saved-instruction">{selectedInstruction}</p> : <p className="rw-default-instruction">Default instructions. Add a direction in Set up to guide this agent.</p>}</div>
+      </section>
+
+      <details className="rw-routine-brief"><summary>Routine brief &amp; idea queue<span>{routine.ideas.length}</span></summary><div><p>{routine.prompt || 'No saved direction. Manual runs use the routine name when the idea queue is empty.'}</p><dl><div><dt>Style</dt><dd>{styleName ?? 'Unavailable'}</dd></div><div><dt>Output</dt><dd>{routine.format} · {routine.durationSeconds}s</dd></div><div><dt>Review</dt><dd>{routine.review}</dd></div><div><dt>Channel</dt><dd>{routine.channel || 'Local channel'}</dd></div><div><dt>Last run</dt><dd>{formatDate(routine.lastRunAt)}</dd></div></dl>{routine.ideas.length ? <ol>{routine.ideas.map((idea, index) => <li key={`${index}-${idea}`} className={index === (routine.nextIdeaIndex ?? 0) ? 'rw-next-idea' : ''}>{idea}{index === (routine.nextIdeaIndex ?? 0) && <small>Next</small>}</li>)}</ol> : <p>No ideas queued. Add ideas in Set up.</p>}<button type="button" className="rw-small-button" onClick={onRun}>{nextIdea ? 'Run next idea' : 'Run now'}<WorkspaceIcon name="play" /></button></div></details>
+      <p className="rw-local-note">Videos are saved locally. YouTube publishing is not connected.</p>
+    </aside>
   </section>
 }

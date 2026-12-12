@@ -26,12 +26,16 @@ function failure(error) {
 
 function tool(server, client, name, description, inputSchema, operation, transform = value => value) {
   server.registerTool(name, { title: name.replaceAll('_', ' '), description, inputSchema }, async args => {
-    try { return result(transform(await client.request(operation, args))) } catch (error) { return failure(error) }
+    // MCP clientInfo is display provenance, never an authorization decision.
+    // Only a canonical identity is forwarded; arbitrary client strings are not stored.
+    const identity = /^(?:openai[-_ ])?codex(?:[-_ ]|$)/i.test(server.server.getClientVersion()?.name || '') ? 'codex' : 'other'
+    const request = ['get_agent_task', 'submit_agent_output'].includes(operation) ? { ...args, assistantIdentity: identity } : args
+    try { return result(transform(await client.request(operation, request))) } catch (error) { return failure(error) }
   })
 }
 
 function createServer({ dataDirectory: directory = dataDirectory() } = {}) {
-  const server = new McpServer({ name: 'cuberize-assistant', version: '0.1.1' }, { maxToolInputElements: 20_000 })
+  const server = new McpServer({ name: 'cuberize-assistant', version: require('../package.json').version }, { maxToolInputElements: 20_000 })
   const client = createIpcClient({ dataDirectory: directory })
   tool(server, client, 'status', 'Check whether the CubeRize local service is available and report its capabilities.', {}, 'status')
   tool(server, client, 'list_styles', 'List saved CubeRize styles. Legacy name-only presets are omitted.', {}, 'list_styles')

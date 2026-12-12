@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from './api'
+import Icon from './Icons'
 import './AgentConnectionPanel.css'
 
 type Provider = { configured?: boolean; model?: string | null; source?: string }
@@ -45,13 +46,13 @@ export default function AgentConnectionPanel({ provider, onChanged }: { provider
 
   return <div className="ai-connection-panel">
     <section className="assistant-connection" aria-labelledby="assistant-connection-title">
-      <div className="assistant-connection-heading"><span className="assistant-connection-mark">✦</span><div><b id="assistant-connection-title">Use CubeRize with an assistant</b><p>CubeRize can expose local, task-shaped tools through its bundled MCP bridge.</p></div></div>
+      <div className="assistant-connection-heading"><span className="assistant-connection-mark"><Icon name="spark" size={20}/></span><div><b id="assistant-connection-title">Use CubeRize with an assistant</b><p>Connect your assistant through CubeRize's local MCP bridge.</p></div></div>
       <p className="assistant-connection-copy">The bridge runs beside this desktop app and never asks for a base URL or provider key. It can list styles, start and guide runs, author the Script Writer, Storyboard, and Visual Director stages, approve reviews, and export ready videos.</p>
       <p className="assistant-connection-copy"><strong>Setup:</strong> register CubeRize's local MCP command with your assistant host, then reload that host's tool list. This current chat cannot acquire new tools while it is already running. The provider connection below is a separate optional model path for CubeRize's built-in agents.</p>
     </section>
     <div className={`ai-connection-status ${verified ? 'is-verified' : ''}`}>
       <span className="ai-connection-dot"/>
-      <div><b>{verified ? 'Connected' : provider.configured ? 'AI agent configured' : 'Connect your AI agent'}</b><p>{provider.configured ? `${provider.model ?? 'Selected model'} · ${provider.source === 'session' ? 'this app session' : 'launch configuration'}` : 'Connect a GPT-compatible API or a local model endpoint.'}</p></div>
+      <div><b>{verified ? 'Connected' : provider.configured ? 'AI agent configured' : 'Connect your AI agent'}</b><p>{provider.configured ? `${provider.model ?? 'Selected model'} · ${provider.source === 'session' ? 'this app session' : 'launch configuration'}` : 'Connect OpenAI, Anthropic, or a compatible local endpoint.'}</p></div>
       {provider.configured && <button className="quiet-button" disabled={busy} onClick={() => void testConnection()}>{busy ? 'Checking…' : 'Test connection'}</button>}
     </div>
     {message && <p className="ai-connection-result" role="status">{message}</p>}
@@ -60,6 +61,7 @@ export default function AgentConnectionPanel({ provider, onChanged }: { provider
       <summary>{provider.configured ? 'Change AI connection' : 'Connection settings'}</summary>
       <form className="modal-form" onSubmit={event => void connect(event)} autoComplete="off">
         <label>API base URL<input name="baseUrl" type="url" defaultValue="https://api.openai.com/v1" placeholder="https://your-provider.example/v1" required maxLength={2048}/></label>
+        <p className="form-hint">OpenAI: https://api.openai.com/v1 · Anthropic: https://api.anthropic.com/v1. Your assistant's local MCP connection above uses no provider URL.</p>
         <label>Model ID<input name="model" placeholder="Model ID from your provider" required maxLength={200}/></label>
         <label>API key<input name="apiKey" type="password" autoComplete="off" placeholder="Optional for local providers"/></label>
         <p className="form-hint">The key stays in memory for this session. CubeRize checks the model before connecting and never saves the key to a project file or database. Stop active workflows before changing providers.</p>

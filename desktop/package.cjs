@@ -28,8 +28,8 @@ async function build() {
       cp(join(root, 'server', 'requirements.txt'), join(serverDirectory, 'requirements.txt')),
       cp(join(root, 'LICENSE'), join(appDirectory, 'LICENSE')),
       writeFile(join(appDirectory, 'package.json'), JSON.stringify({
-        name: 'cuberize', productName: 'CubeRize', version: '0.1.1', main: 'main.cjs',
-        dependencies: { '@modelcontextprotocol/sdk': '1.32.2', zod: '3.25.76' },
+        name: 'cuberize', productName: 'CubeRize', version: require('../package.json').version, main: 'main.cjs',
+        dependencies: { '@modelcontextprotocol/sdk': '1.32.2', zod: '4.6.7' },
       }, null, 2)),
     ])
     await copyRuntimeDependencies(root, appDirectory)
@@ -44,7 +44,7 @@ async function build() {
       await cp(join(__dirname, 'WINDOWS-README.txt'), join(output, 'README.txt'))
       const licenses = join(output, 'third-party-notices')
       await mkdir(licenses, { recursive: true })
-      for (const [name, file] of [['react', 'LICENSE'], ['react-dom', 'LICENSE'], ['@fontsource/inter', 'LICENSE']]) {
+      for (const [name, file] of [['react', 'LICENSE'], ['react-dom', 'LICENSE'], ['@fontsource/inter', 'LICENSE'], ['lucide-react', 'LICENSE']]) {
         await cp(join(root, 'node_modules', ...name.split('/'), file), join(licenses, `${name.replaceAll('/', '-')}.txt`))
       }
     }

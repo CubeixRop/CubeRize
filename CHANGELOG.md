@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.2 — 2026-12-12
+
+- Added a macOS-inspired Settings dialog containing AI connection/model selection and durable appearance preferences: light/dark/system themes, gradient colors/intensity, UI fonts, and an animations toggle that honors reduced motion.
+- Renamed Create video to Home, removed the account footer, hierarchy breadcrumbs and top provider status, and replaced handcrafted navigation icons with a consistent Lucide set.
+- Added provider/model-specific effort and thinking controls to routine agent setup, including native Anthropic requests. Assistant MCP tasks carry explicit host-controlled preferences without claiming to change the host's runtime setting.
+- Identified Codex room agents from the MCP client's reported identity; generic and offline agents retain their ordinary appearance. Added restrained canvas dots and moved numbered tasks beside the zoom/fullscreen controls.
+- Added compact-window layout support down to 760 × 560 and retained the larger reference office composition.
+- Updated Zod to 4.6.7, compatible with the current MCP SDK, resolving the dependency audit's constrained-collection memory advisory.
+- Replaced the flat Routines workspace with the requested isometric production office: six furnished rooms, small robot agents, windows, plants, glass partitions, floating room labels, a dotted canvas, and a compact ordered production path.
+- Connected room, stage-path, and agent-list selection to the six existing workflow agents and their saved instructions. The glass activity rail shows actual run stages, waiting items, videos, schedule state, and routine context.
+- Kept routine selection, setup, multiple production spaces, saved-idea runs, new-prompt runs, the idea queue, zoom/fullscreen, and editor navigation available in the office layout.
+- Fixed failed routine prompt submissions clearing the user's draft. Failures now retain the prompt and show a recoverable inline error.
+- Gave waiting items their actual video title and required stage action, and distinguished “Awaiting approval” from the Review agent. Removed redundant local-workflow and offline status chrome at the user's request.
+- Fixed native desktop shutdown leaving its private service running: Electron now waits for the assistant pipe and service cleanup before exiting.
+- Fixed office cropping at the 1000 × 680 desktop minimum, increased the selected-agent Edit target, and named the compact setup control for keyboard and assistive-technology access.
+
+This patch keeps the portable Windows distribution and assistant connection
+introduced in 0.1.1. The office represents the six supported agents; reference
+labels such as Publishing or Council do not add new backend capabilities.
+See [0.1.2 validation](docs/release-validation-0.1.2.md) for the observed checks
+and their limits. The published 0.1.1 release and its regression report remain
+unchanged.
+
 ## 0.1.1 — 2026-12-11
 
 - Added a local MCP bridge so a supported assistant can create and direct videos in the running CubeRize desktop app without a provider base URL.

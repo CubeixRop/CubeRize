@@ -1,6 +1,11 @@
 :root {
   color-scheme: dark;
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  --ui-font: Inter, "Segoe UI", system-ui, sans-serif;
+  --workspace-gradient-start: 61 127 94;
+  --workspace-gradient-end: 60 104 118;
+  --workspace-gradient-strength: .55;
+  --workspace-base: #0c0f11;
+  font-family: var(--ui-font);
   color: #e6ece8;
   background: #080b09;
   font-synthesis: none;
@@ -23,10 +28,9 @@ body {
   min-width: 320px;
   margin: 0;
   background:
-    radial-gradient(ellipse at 22% 5%, rgba(61, 127, 94, .22), transparent 49%),
-    radial-gradient(ellipse at 95% 35%, rgba(60, 104, 118, .16), transparent 50%),
-    radial-gradient(ellipse at 45% 100%, rgba(112, 112, 68, .08), transparent 47%),
-    #08110d;
+    radial-gradient(ellipse at 22% 5%, rgb(var(--workspace-gradient-start) / calc(var(--workspace-gradient-strength) * .4)), transparent 55%),
+    radial-gradient(ellipse at 95% 40%, rgb(var(--workspace-gradient-end) / calc(var(--workspace-gradient-strength) * .3)), transparent 60%),
+    var(--workspace-base);
   background-attachment: fixed;
 }
 

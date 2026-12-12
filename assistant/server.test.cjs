@@ -80,3 +80,31 @@ test('live MCP stdio tool call reaches the running CubeRize IPC host and closes 
     await rm(dataDirectory, { recursive: true, force: true })
   }
 })
+
+test('MCP client identity is canonical display metadata for task claim and output, never a generic Codex label', async () => {
+  for (const [name, expected] of [['codex_mcp_client', 'codex'], ['Codex Desktop', 'codex'], ['not-codex-client', 'other']]) {
+    const dataDirectory = await mkdtemp(join(tmpdir(), 'cuberize-mcp-identity-'))
+    const calls = []
+    const host = createIpcHost({ dataDirectory, origin: 'http://127.0.0.1:34569', fetchImpl: async (url, options) => {
+      calls.push({ url, options })
+      return new Response(JSON.stringify({ id: 'task-1' }), { status: 200 })
+    } })
+    await host.start()
+    const mcp = await startMcpProcess(dataDirectory)
+    try {
+      mcp.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name, version: '1' } } })
+      await mcp.next()
+      mcp.send({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} })
+      mcp.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_agent_task', arguments: { runId: 'run-1' } } })
+      assert.notEqual((await mcp.next()).result?.isError, true)
+      assert.equal(calls[0].url, `http://127.0.0.1:34569/api/runs/run-1/agent-task?assistant_identity=${expected}`)
+      mcp.send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'submit_agent_output', arguments: { runId: 'run-1', requestId: 'task-1', output: 'A paper map opens.' } } })
+      assert.notEqual((await mcp.next()).result?.isError, true)
+      assert.deepEqual(JSON.parse(calls[1].options.body), { request_id: 'task-1', output: 'A paper map opens.', assistant_identity: expected })
+    } finally {
+      mcp.process.kill()
+      await host.stop()
+      await rm(dataDirectory, { recursive: true, force: true })
+    }
+  }
+})
