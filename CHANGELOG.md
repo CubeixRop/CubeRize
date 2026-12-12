@@ -2,6 +2,7 @@
 
 ## 0.1.3 — 2026-12-12
 
+- Enlarged and lowered the Home composer, moved the gallery farther down, removed its eight-video limit, and grouped videos by saved style with normal vertical scrolling. The style picker scrolls within available height and stays above gallery cards.
 - Rebuilt Home around the supplied two-card composer: tabs above the prompt, a compact style/Short–Long/duration toolbar, a smaller send arrow, and a collapsible video gallery. Saved skills remain the style source; no preset styles or sample videos are installed.
 - Added a duration dropdown that displays minutes/seconds and accepts an exact seconds value. Removed the prompt resize handle and unnecessary format icons.
 - Made gradient Off cover CSS interface surfaces in both themes, retaining the requested office dot pattern and actual media.
