@@ -5,6 +5,7 @@ import './App.css'
 import './Home.css'
 import ComposerStylePicker from './ComposerStylePicker'
 import DurationPicker from './DurationPicker'
+import DotBackground from './DotBackground'
 import AppSettings, { type SettingsSection } from './AppSettings'
 import { useAppearance } from './appearanceSettings'
 import ExportPanel from './ExportPanel'
@@ -14,6 +15,7 @@ import AnalysePage from './AnalysePage'
 import RunGuidance from './RunGuidance'
 import './ModelChooser.css'
 import './StyleTransfer.css'
+import './DotBackground.css'
 import type { RoutineSpace as ApiRoutineSpace } from './api'
 import { type RoutineSchedule, type RoutineSetupValues } from './routineTypes'
 
@@ -73,6 +75,7 @@ function App() {
   const [review, setReview] = useState<ReviewMode>('Key checkpoints')
   const [prompt, setPrompt] = useState('')
   const [homeGalleryExpanded, setHomeGalleryExpanded] = useState(true)
+  const [homePatternEnd, setHomePatternEnd] = useState<HTMLElement | null>(null)
   const [duration, setDuration] = useState(30)
   const [selectedStyleId, setSelectedStyleId] = useState('')
   const [styleQuery, setStyleQuery] = useState('')
@@ -370,6 +373,7 @@ function App() {
 
   return (
     <div className={`app-shell ${screen === 'routines' ? 'routines-shell' : ''} ${navigator.userAgent.includes('Electron/') ? 'desktop-shell' : ''}`}>
+      <DotBackground animations={appearance.animations} boundary={screen === 'make' ? homePatternEnd : undefined}/>
       <div className="window-drag-region" aria-hidden="true"/>
       <aside className="sidebar">
         <button className="brand" onClick={() => setScreen('make')} aria-label="CubeRize home"><span className="brand-mark"><i/><i/><i/></span><span>cube<span className="brand-light">rize</span></span></button>
@@ -414,7 +418,7 @@ function App() {
                 <p className="composer-hint" aria-live="polite">{busy ? 'Starting your video…' : !activeStyle ? 'Add a style to start.' : activeStyle.needsDefinition ? 'Add a skill to this style to start.' : 'Your saved skill sets the direction.'}</p>
               </form>
               {screen === 'make' && <section className="home-videos" aria-label="Made with CubeRize">
-                <div className="home-videos-heading"><div className="home-gallery-title"><h2>Made with CubeRize</h2><button className="home-gallery-toggle" type="button" aria-label={homeGalleryExpanded ? 'Collapse video gallery' : 'Expand video gallery'} title={homeGalleryExpanded ? 'Collapse video gallery' : 'Expand video gallery'} aria-expanded={homeGalleryExpanded} aria-controls="home-video-gallery" onClick={() => setHomeGalleryExpanded(!homeGalleryExpanded)}><Icon name={homeGalleryExpanded ? 'down' : 'chevron'} size={16}/></button></div><div className="home-gallery-actions"><button className="text-link" type="button" onClick={() => setScreen('agents')}>Agent workflow</button><button className="text-link" type="button" onClick={() => setScreen('videos')}>View all videos <Icon name="chevron" size={13}/></button></div></div>
+                <div className="home-videos-heading" ref={setHomePatternEnd}><div className="home-gallery-title"><h2>Made with CubeRize</h2><button className="home-gallery-toggle" type="button" aria-label={homeGalleryExpanded ? 'Collapse video gallery' : 'Expand video gallery'} title={homeGalleryExpanded ? 'Collapse video gallery' : 'Expand video gallery'} aria-expanded={homeGalleryExpanded} aria-controls="home-video-gallery" onClick={() => setHomeGalleryExpanded(!homeGalleryExpanded)}><Icon name={homeGalleryExpanded ? 'down' : 'chevron'} size={16}/></button></div><div className="home-gallery-actions"><button className="text-link" type="button" onClick={() => setScreen('agents')}>Agent workflow</button><button className="text-link" type="button" onClick={() => setScreen('videos')}>View all videos <Icon name="chevron" size={13}/></button></div></div>
                 <div id="home-video-gallery" hidden={!homeGalleryExpanded}>{videos.length ? <div className="home-style-groups">{Array.from(new Set(videos.map(video => video.styleName))).map(styleName => <section className="home-style-group" key={styleName}><h3>{styleName}</h3><div className="home-video-gallery">{videos.filter(video => video.styleName === styleName).map(video => <button className={video.format === 'Long' ? 'home-video landscape' : 'home-video portrait'} key={video.id} type="button" onClick={() => { setEditorVideoId(video.id); setFineTuneVideoId(''); setSelectedRun(runs.find(run => run.id === video.runId) ?? null); setScreen('editor') }}>
                   <span className="home-video-art">{video.thumbnailUrl ? <img src={video.thumbnailUrl} alt=""/> : <Icon name="film" size={30}/>}<span className="home-video-play"><Icon name="play" size={18}/></span></span><b>{video.title}</b><small>{video.styleName} · {video.status}</small>
                 </button>)}</div></section>)}</div> : <div className="home-gallery-empty"><Icon name="film" size={30}/><p>Your videos will appear here.</p><span>Start with an idea and a saved skill.</span></div>}</div>

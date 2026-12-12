@@ -12,6 +12,7 @@ current code and actual tests establish behavior.
 | `index.html`, `src/main.tsx` | Vite HTML entry, React StrictMode root, bundled Inter fonts. |
 | `src/App.tsx`, `App.css`, `Home.css` | Screen/modal state, bootstrap/polling, Home, videos/editor, styles, routine actions, inline model chooser and shared shell. No router or external state library. |
 | `src/api.ts` | API contracts and JSON request wrapper. Analysis, guidance and appearance also have direct fetch call sites. |
+| `src/DotBackground.tsx`, `DotBackground.css` | Decorative, input-transparent shared canvas; neutral theme bases, Home gallery boundary, pointer proximity, motion handling, idle redraw and routine fullscreen portal. |
 | `src/AppSettings.tsx`, `AppSettings.css`, `appearanceSettings.ts` | Settings dialog; theme, font, gradient and motion; local cache plus durable preferences API across changing desktop ports. |
 | `src/AgentConnectionPanel.tsx`, `AgentConnectionPanel.css`, `ModelChooser.css` | Provider connection/testing and model selection UI; distinct no-URL MCP path. |
 | `src/RoutineSetup.tsx`, `RoutineSetup.css`, `routineTypes.ts`, `agentModes.ts` | Six-step setup, named spaces/instructions, idea queue/schedule, conservative provider modes. |

@@ -1,0 +1,27 @@
+/* The empty workspace is black; optional color stays on the glass surfaces. */
+:root:not([data-theme='light']) { --workspace-base: #000; background: #000; --home-surface: #080808dd; --home-field: #050505; }
+:root:not([data-theme='light']) body { background: #000; }
+:root[data-theme='light'] { --workspace-base: #f7f7f7; background: #f7f7f7; --glass-surface: linear-gradient(145deg, rgb(var(--workspace-gradient-start) / calc(var(--workspace-gradient-strength) * .06)), rgb(var(--workspace-gradient-end) / calc(var(--workspace-gradient-strength) * .035))), #ffffffe8; }
+:root[data-theme='light'] body { background: #f7f7f7; }
+.app-shell { position: relative; isolation: isolate; }
+.dot-background { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.app-shell .main-area { position: relative; z-index: 1; }
+:root:not([data-theme='light']) .desktop-shell .window-drag-region { background: #000; }
+:root:not([data-theme='light']) {
+  --glass-surface: linear-gradient(145deg, rgb(var(--workspace-gradient-start) / calc(var(--workspace-gradient-strength) * .12)), rgb(var(--workspace-gradient-end) / calc(var(--workspace-gradient-strength) * .045))), #080808e8;
+}
+:root:not([data-theme='light']) .app-shell .sidebar { background: var(--glass-surface); }
+:root:not([data-theme='light']) .home-composer { background: var(--glass-surface); }
+:root:not([data-theme='light']) .composer-inner-card { background: #0b0b0bed; }
+:root:not([data-theme='light']) .app-shell .home-composer .style-gallery-popover,
+:root:not([data-theme='light']) .duration-popover { background: #090909; }
+:root:not([data-theme='light'])[data-gradient='off'] { --workspace-base: #000; --glass-surface: #080808e8; }
+:root:not([data-theme='light'])[data-gradient='off'] .modal-card { background-color: #080808fa !important; }
+/* One reactive pattern also shows behind the agent rooms; no static duplicate. */
+.app-shell .routine-office-workspace { background: transparent; }
+.routine-office-workspace:fullscreen > .dot-background { z-index: -1; }
+:root:not([data-theme='light']) .routine-workspace.routine-office-workspace:fullscreen { background: #000; }
+.app-shell .rw-studio,
+:root[data-gradient='off'] .app-shell .rw-studio,
+:root[data-theme='light'] .app-shell .rw-studio { background-color: transparent; background-image: none !important; }
+@media (forced-colors: active) { .dot-background { display: none; } }

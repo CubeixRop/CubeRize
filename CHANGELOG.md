@@ -2,6 +2,8 @@
 
 ## 0.1.3 — 2026-12-12
 
+- Added a true-black dark workspace with a restrained reactive dot/grid field. Home limits it to the area above Made with CubeRize; the gallery remains plain. Light mode uses fine grey dots on off-white without grid lines. Dots fade near the pointer and return as it moves; motion-disabled settings make the change immediate. The same canvas stays available in the routine office fullscreen view. Configurable gradients color glass surfaces while the canvas keeps its neutral base.
+
 - Enlarged and lowered the Home composer, moved the gallery farther down, removed its eight-video limit, and grouped videos by saved style with normal vertical scrolling. The style picker scrolls within available height and stays above gallery cards.
 - Rebuilt Home around the supplied two-card composer: tabs above the prompt, a compact style/Short–Long/duration toolbar, a smaller send arrow, and a collapsible video gallery. Saved skills remain the style source; no preset styles or sample videos are installed.
 - Added a duration dropdown that displays minutes/seconds and accepts an exact seconds value. Removed the prompt resize handle and unnecessary format icons.

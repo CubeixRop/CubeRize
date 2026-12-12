@@ -14,7 +14,7 @@
 .app-shell .main-area { margin-left: 210px; }
 .app-shell .page-content { max-width: 1400px; padding: 38px 36px 48px; }
 .routines-shell.desktop-shell .main-area { height: calc(100dvh - 32px); }
-.app-shell .home-workspace { max-width: 1120px; margin: 52px auto 0; color: var(--home-text); }
+.app-shell .home-workspace { max-width: 1120px; margin: clamp(100px, 18vh, 180px) auto 0; color: var(--home-text); }
 .app-shell .home-workspace h1 { margin: 0 0 24px; text-align: center; font-size: clamp(24px, 2.6vw, 34px); letter-spacing: -.7px; font-weight: 600; color: var(--home-text); }
 .home-composer { width: 92%; max-width: 870px; margin: 0 auto; padding: 7px 10px 9px; border: 1px solid var(--home-border); border-radius: 15px; background: var(--home-surface); box-shadow: 0 9px 36px #00000018, inset 0 1px #ffffff06; backdrop-filter: blur(22px); }
 .composer-topline { display: flex; align-items: center; gap: 12px; }
@@ -111,14 +111,12 @@
   .home-videos-heading { flex-wrap: wrap; }
 }
 /* Off covers every CSS surface, including pseudo-elements; actual media stays intact. */
-:root[data-gradient='off'] { --glass-surface: #191d1bbf; --workspace-base: #101214; }
+:root[data-gradient='off'] { --glass-surface: #080808e8; --workspace-base: #000; }
 :root[data-theme='light'][data-gradient='off'] { --glass-surface: #ffffffbf; --workspace-base: #eef0f2; }
 :root[data-gradient='off'] body, :root[data-gradient='off'] body *:not([style*='url(']), :root[data-gradient='off'] body *::before, :root[data-gradient='off'] body *::after { background-image: none !important; }
 :root[data-gradient='off'] :is(.primary-button, .setup-next) { background-color: #326447 !important; }
 :root[data-gradient='off'] .modal-card { background-color: #191d1bf5 !important; }
 :root[data-theme='light'][data-gradient='off'] .modal-card { background-color: #f6f8f7f5 !important; }
-:root[data-gradient='off'] .app-shell .rw-studio { background-image: radial-gradient(#d6e2dc24 .65px, transparent .85px) !important; }
-:root[data-theme='light'][data-gradient='off'] .app-shell .rw-studio { background-image: radial-gradient(#334a5638 .65px, transparent .85px) !important; }
 * { scrollbar-width: thin; scrollbar-color: #9ba39f60 transparent; }
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -142,7 +140,7 @@
   .app-shell .nav-button { width: 40px; }
   .app-shell .main-area { margin-left: 60px; }
   .app-shell .page-content { padding: 22px 10px; }
-  .app-shell .home-workspace { margin-top: 28px; }
+  .app-shell .home-workspace { margin-top: clamp(80px, 16vh, 150px); }
   .home-composer { padding: 7px; }
   .composer-topline { flex-wrap: wrap; gap: 2px; }
   .composer-review { margin-left: 0; }

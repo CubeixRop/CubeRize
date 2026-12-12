@@ -1,24 +1,24 @@
 # Graph Report - CubeRize  (2026-12-12)
 
 ## Corpus Check
-- 81 files · ~66,888 words
+- 82 files · ~68,347 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 15 file(s) not represented in the graph (top: .css 12, (none) 2, .in 1)
+- Unclassified: 16 file(s) not represented in the graph (top: .css 13, (none) 2, .in 1)
 
 ## Summary
-- 1020 nodes · 2295 edges · 51 communities (41 shown, 10 thin omitted)
-- Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 217 edges (avg confidence: 0.91)
+- 1029 nodes · 2314 edges · 57 communities (43 shown, 14 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 224 edges (avg confidence: 0.91)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0173d06c`
+- Built from commit: `c45aee6b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - App
 - package.json
-- react
+- ComposerStylePicker
 - compilerOptions
 - backend.cjs
 - compilerOptions
@@ -32,12 +32,12 @@
 - analysis.py
 - RoutineOffice.tsx
 - AnalysePage.tsx
-- Icon
+- schemas.py
 - main.py
 - PortableStyleTests
 - ipc.cjs
 - ChatCompletionClient
-- create_appearance_router
+- workflow.py
 - README.md
 - App.tsx
 - ipc.test.cjs
@@ -56,7 +56,7 @@
 - CubeRize development plan and design mapping
 - release-validation-0.1.2.md
 - CubeRize Desktop
-- safe_validation_error
+- ._run_stage
 - CubeRize
 - RunGuidance.tsx
 - 0.1.1 — 2026-12-11
@@ -66,9 +66,14 @@
 - ModelChooser
 - assets/README.md
 - Connect CubeRize to an assistant
+- dependencies
+- RunGuidanceTests
+- DotBackground
+- PortableStyleFile
+- DurationPicker
 
 ## God Nodes (most connected - your core abstractions)
-1. `App()` - 52 edges
+1. `App()` - 53 edges
 2. `WorkflowManager` - 36 edges
 3. `APIModel` - 35 edges
 4. `ProviderConfig` - 33 edges
@@ -94,19 +99,15 @@
 ## Import Cycles
 - None detected.
 
-## Communities (51 total, 10 thin omitted)
+## Communities (57 total, 14 thin omitted)
 
 ### Community 0 - "App"
 Cohesion: 0.06
-Nodes (12): AgentSetupPage(), App(), formatFromApi(), isUntouchedPreset(), mapRun(), mapSkill(), mapStyle(), mapVideo() (+4 more)
+Nodes (17): AgentProgress(), AgentSetupPage(), App(), EmptyState(), isUntouchedPreset(), mapRun(), mapSkill(), mapStyle() (+9 more)
 
 ### Community 1 - "package.json"
-Cohesion: 0.06
-Nodes (43): dependencies, @fontsource/inter@^5.3.1, lucide-react@1.90.0, @modelcontextprotocol/sdk@1.32.2, react@^19.3.1, react-dom@^19.3.1, devDependencies, electron@^44.11.6 (+35 more)
-
-### Community 2 - "react"
-Cohesion: 0.12
-Nodes (5): react, ComposerStylePicker(), StyleOption, DurationPicker(), icons
+Cohesion: 0.07
+Nodes (35): @modelcontextprotocol/sdk@1.32.2, devDependencies, electron@^44.11.6, @electron/packager@^20.3.1, oxlint@^1.94.0, @types/node@^26.6.6, @types/react@^19.3.0, @types/react-dom@^19.3.0 (+27 more)
 
 ### Community 3 - "compilerOptions"
 Cohesion: 0.10
@@ -125,28 +126,28 @@ Cohesion: 0.29
 Nodes (7): Accepted reference choices, Evidence, Findings fixed during this review, Minor, Not checked, Routine production office review, Wiring preservation
 
 ### Community 7 - "WorkflowManager"
-Cohesion: 0.08
-Nodes (5): RunGuidanceMessage, WorkflowManager, fixture_video(), RunGuidanceTests, save_run()
+Cohesion: 0.14
+Nodes (3): AgentTaskRecord, WorkflowManager, save_run()
 
 ### Community 8 - ".oxlintrc.json"
 Cohesion: 0.33
 Nodes (5): plugins, rules, react/only-export-components, react/rules-of-hooks, $schema
 
 ### Community 9 - "react"
-Cohesion: 0.31
-Nodes (9): Appearance, defaultAppearance, readAppearance(), rgb(), uiFonts, useAppearance(), validatedAppearance(), Provider (+1 more)
+Cohesion: 0.16
+Nodes (14): react, AgentConnectionPanel(), Provider, Appearance, defaultAppearance, readAppearance(), rgb(), uiFonts (+6 more)
 
 ### Community 10 - "test_routine_scheduler.py"
-Cohesion: 0.08
-Nodes (8): DueRoutine, find_due(), RoutineScheduler, loop(), AppearancePreferencesTests, RoutineSchedulerTests, scheduled_routine(), _fake_render()
+Cohesion: 0.18
+Nodes (7): DueRoutine, find_due(), RoutineScheduler, loop(), Routine, RoutineSchedulerTests, scheduled_routine()
 
 ### Community 12 - "media.py"
-Cohesion: 0.08
-Nodes (19): captions_srt(), create_export(), transcode(), safe_name(), srt_time(), _atempo(), _check_cancelled(), _cube() (+11 more)
+Cohesion: 0.05
+Nodes (22): main(), captions_srt(), create_export(), transcode(), safe_name(), srt_time(), _atempo(), _check_cancelled() (+14 more)
 
 ### Community 13 - "analysis.py"
 Cohesion: 0.06
-Nodes (27): main(), AnalysisAsset, AnalysisError, AnalysisRequest, create_analysis_router(), analyze(), asset_frame(), asset_thumbnail() (+19 more)
+Nodes (32): AnalysisAsset, AnalysisError, AnalysisRequest, create_analysis_router(), analyze(), asset_frame(), asset_thumbnail(), available_quota() (+24 more)
 
 ### Community 14 - "RoutineOffice.tsx"
 Cohesion: 0.08
@@ -156,25 +157,25 @@ Nodes (45): agentModeControls(), automaticAgentMode, modeLabels, AgentMode, Rout
 Cohesion: 0.33
 Nodes (8): AnalysePage(), Analysis, AnalysisCanvas(), Asset, formatBytes(), formatDuration(), Props, request()
 
-### Community 16 - "Icon"
-Cohesion: 0.16
-Nodes (11): AgentConnectionPanel(), Provider, AgentProgress(), EmptyState(), ModeTab(), NavButton(), ProductionFlow(), StyleCard() (+3 more)
+### Community 16 - "schemas.py"
+Cohesion: 0.13
+Nodes (21): AgentHandoff, AgentOutputInput, AgentStageInput, AgentStageOutput, APIModel, ExportRequest, HandoffAccepted, PortableStyleDefinition (+13 more)
 
 ### Community 17 - "main.py"
-Cohesion: 0.05
-Nodes (88): Assistant-authored video workflow, _actor(), _actor_style(), _all(), approve_run(), _as_data(), bootstrap(), _capabilities() (+80 more)
+Cohesion: 0.07
+Nodes (66): Assistant-authored video workflow, _actor(), _actor_style(), _all(), approve_run(), _as_data(), bootstrap(), _capabilities() (+58 more)
 
 ### Community 19 - "ipc.cjs"
 Cohesion: 0.10
 Nodes (24): { chmod, lstat, mkdir, readFile, rename, rm, writeFile }, cleanId(), constantTimeTokenMatch(), { createHash, randomBytes, timingSafeEqual, randomUUID }, createIpcHost(), handleConnection(), { createServer, createConnection }, descriptorFor() (+16 more)
 
 ### Community 20 - "ChatCompletionClient"
-Cohesion: 0.05
-Nodes (23): active_config(), AgentProviderError, _anthropic_content(), ChatCompletionClient, model_controls(), _NoRedirectHandler, provider_status(), ProviderConfig (+15 more)
+Cohesion: 0.07
+Nodes (17): active_config(), AgentProviderError, _anthropic_content(), ChatCompletionClient, model_controls(), _NoRedirectHandler, provider_status(), ProviderConfig (+9 more)
 
-### Community 21 - "create_appearance_router"
-Cohesion: 0.20
-Nodes (7): AppearancePreferences, AppearanceRecord, create_appearance_router(), read_appearance(), save_appearance(), get(), save()
+### Community 21 - "workflow.py"
+Cohesion: 0.23
+Nodes (3): StageRecord, fixture_run(), fixture_video()
 
 ### Community 22 - "README.md"
 Cohesion: 0.23
@@ -182,7 +183,7 @@ Nodes (5): Agent effort and thinking, Current maintenance handoff, CubeRize 0.1.
 
 ### Community 23 - "App.tsx"
 Cohesion: 0.06
-Nodes (36): api, ApiError, Bootstrap, ExportOptions, PORTABLE_STYLE_MAX_BYTES, PortableStyleFile, request(), ReviewMode (+28 more)
+Nodes (39): api, ApiError, Bootstrap, ExportOptions, PORTABLE_STYLE_MAX_BYTES, PortableStyleFile, request(), ReviewMode (+31 more)
 
 ### Community 24 - "ipc.test.cjs"
 Cohesion: 0.18
@@ -195,10 +196,6 @@ Nodes (13): createIpcClient(), createServer(), failure(), { homedir }, { join },
 ### Community 26 - "runtime.cjs"
 Cohesion: 0.13
 Nodes (17): backendEnvironment(), build(), copyRuntimeDependencies(), { join, resolve, sep, basename, dirname }, { mkdtemp, cp, writeFile, rm, mkdir }, { packager }, { readFile }, { tmpdir } (+9 more)
-
-### Community 27 - "CubeRizeWorkflowTests"
-Cohesion: 0.11
-Nodes (4): _connect(), _db_path(), _initialize(), CubeRizeWorkflowTests
 
 ### Community 28 - "server.test.cjs"
 Cohesion: 0.15
@@ -232,6 +229,10 @@ Nodes (5): CubeRize packaged runtime, Empty-prompt routine compatibility, Regres
 Cohesion: 0.29
 Nodes (7): Appearance and window size, Build an executable folder, Connect Codex without a provider URL, CubeRize Desktop, Launch from source, Optional built-in provider agents, Verify
 
+### Community 41 - "._run_stage"
+Cohesion: 0.17
+Nodes (5): AgentMode, agent_mode_for_stage(), _AgentTaskPending, _normalize_scenes(), _read_json_object()
+
 ### Community 42 - "CubeRize"
 Cohesion: 0.33
 Nodes (6): CubeRize, Current scope, Design and scope notes, GitHub and secrets, License, Run the full local app
@@ -260,25 +261,37 @@ Nodes (5): Explicit requests implemented, Fresh look and limits, Runtime evidenc
 Cohesion: 0.67
 Nodes (3): Connect CubeRize to an assistant, Local connection and provider settings, Register the local server
 
+### Community 51 - "dependencies"
+Cohesion: 0.20
+Nodes (8): dependencies, @fontsource/inter@^5.3.1, lucide-react@1.90.0, react@^19.3.1, react-dom@^19.3.1, @fontsource/inter, lucide-react, react-dom
+
+### Community 52 - "RunGuidanceTests"
+Cohesion: 0.29
+Nodes (3): RoutineSpace, RunGuidanceMessage, RunGuidanceTests
+
+### Community 53 - "DotBackground"
+Cohesion: 0.46
+Nodes (8): DotBackground(), draw(), invalidate(), leave(), move(), out(), resize(), visibility()
+
 ## Knowledge Gaps
 - **1 isolated node(s):** `PKG_CONFIG_LIBDIR`
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 405 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Connect CubeRize to an assistant` connect `Connect CubeRize to an assistant` to `main.py`, `README.md`?**
-  _High betweenness centrality (0.444) - this node is a cross-community bridge._
+- **Why does `Assistant-authored video workflow` connect `main.py` to `Connect CubeRize to an assistant`?**
+  _High betweenness centrality (0.443) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `App()` (e.g. with `mapRun()` and `mapSkill()`) actually correct?**
   _`App()` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `PKG_CONFIG_LIBDIR` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `App` be split into smaller, more focused modules?**
-  _Cohesion score 0.06417112299465241 - nodes in this community are weakly interconnected._
-- **Why does `Assistant-authored video workflow` connect `main.py` to `Connect CubeRize to an assistant`?**
+  _Cohesion score 0.06342780026990553 - nodes in this community are weakly interconnected._
+- **Why does `Connect CubeRize to an assistant` connect `Connect CubeRize to an assistant` to `main.py`, `README.md`?**
   _High betweenness centrality (0.439) - this node is a cross-community bridge._
 - **Are the 10 inferred relationships involving `WorkflowManager` (e.g. with `lifespan()` and `ChatCompletionClient`) actually correct?**
   _`WorkflowManager` has 10 INFERRED edges - model-reasoned connections that need verification._
 - **Should `package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.05858585858585859 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06906906906906907 - nodes in this community are weakly interconnected._

@@ -53,9 +53,9 @@ function openExternal(url) {
 async function createWindow() {
   mainWindow = new BrowserWindow({
     title: 'CubeRize', width: 1440, height: 960, minWidth: 760, minHeight: 560,
-    show: false, backgroundColor: '#0c0d10',
+    show: false, backgroundColor: '#000000',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#141517', symbolColor: '#e6e8eb', height: 32 },
+    titleBarOverlay: { color: '#000000', symbolColor: '#e6e8eb', height: 32 },
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   })

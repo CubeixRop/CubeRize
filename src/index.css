@@ -4,10 +4,10 @@
   --workspace-gradient-start: 61 127 94;
   --workspace-gradient-end: 60 104 118;
   --workspace-gradient-strength: .55;
-  --workspace-base: #0c0f11;
+  --workspace-base: #000;
   font-family: var(--ui-font);
   color: #e6ece8;
-  background: #080b09;
+  background: #000;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

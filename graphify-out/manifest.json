@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1797076353.3581283,
-    "seen": 1797077048.1689556,
-    "ast_hash": "a6c483933db189755bb2e2e216350575",
+    "mtime": 1797080828.8072033,
+    "seen": 1797082365.9623017,
+    "ast_hash": "9f39567d886e5ad50f301bcc8e992388",
     "semantic_hash": ""
   },
   "src/main.tsx": {
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "desktop/main.cjs": {
-    "mtime": 1797073116.2513185,
-    "seen": 1797074392.3650815,
-    "ast_hash": "7b7b1c8436d12873acc1209e2df3410b",
+    "mtime": 1797079769.3089204,
+    "seen": 1797082365.9623017,
+    "ast_hash": "f4cc68dc1409e79f72d81274593365ad",
     "semantic_hash": ""
   },
   "desktop/package.cjs": {
@@ -324,9 +324,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797074308.2248929,
-    "seen": 1797074392.3650815,
-    "ast_hash": "d31259e7f52e56cf57cd2fece34ce976",
+    "mtime": 1797081218.7555277,
+    "seen": 1797082365.9623017,
+    "ast_hash": "cf8bf79a514b4be6db1e5d5c35d68f50",
     "semantic_hash": ""
   },
   ".unslop-anything/wiring.json": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   ".unslop-anything/visits/2026-12-12-1430-home.md": {
-    "mtime": 1797077041.145539,
-    "seen": 1797077048.1689556,
-    "ast_hash": "3b8ae0c14b8fa3a933d17de7a179f31f",
+    "mtime": 1797082358.068025,
+    "seen": 1797082365.9623017,
+    "ast_hash": "f8290936aba3a1f199c1d07c8299f9c5",
     "semantic_hash": ""
   },
   "AGENTS.md": {
@@ -522,9 +522,9 @@
     "semantic_hash": ""
   },
   "docs/maintenance-state.md": {
-    "mtime": 1797077041.1373625,
-    "seen": 1797077048.1689556,
-    "ast_hash": "e09a3cc270e9b48a9a9331b3ae047d9f",
+    "mtime": 1797082358.0815375,
+    "seen": 1797082365.9623017,
+    "ast_hash": "e2e1e28e05eb886d0896ea972b3e2783",
     "semantic_hash": ""
   },
   "docs/regression-review-0.1.3.md": {
@@ -534,15 +534,21 @@
     "semantic_hash": ""
   },
   "docs/release-validation-0.1.3.md": {
-    "mtime": 1797077041.1243246,
-    "seen": 1797077048.1689556,
-    "ast_hash": "b36e845c888cd09355c1726060f10a4b",
+    "mtime": 1797082358.0575037,
+    "seen": 1797082365.9623017,
+    "ast_hash": "5238b9e299bdf1a10276d6b91bc350f1",
     "semantic_hash": ""
   },
   "docs/repository-map.md": {
-    "mtime": 1797074120.671326,
-    "seen": 1797074392.3650815,
-    "ast_hash": "026a8f304a5559bb6f0467827f4854fc",
+    "mtime": 1797081218.757565,
+    "seen": 1797082365.9623017,
+    "ast_hash": "7c1c9e9d365bd65fc08e0f65312f8906",
+    "semantic_hash": ""
+  },
+  "src/DotBackground.tsx": {
+    "mtime": 1797081161.986854,
+    "seen": 1797082365.9623017,
+    "ast_hash": "54618322aadc64b3c2cc244e35d05f3b",
     "semantic_hash": ""
   },
   "package-lock.json": {
