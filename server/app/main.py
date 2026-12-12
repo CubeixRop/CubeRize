@@ -203,7 +203,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="CubeRize API",
-    version="0.1.2",
+    version="0.1.3",
     description="Local single-user video production app. Bind the server to loopback only.",
     lifespan=lifespan,
 )
@@ -753,11 +753,11 @@ def get_run(run_id: str, x_actor_id: str | None = Header(default=None)) -> Workf
 
 @app.post("/api/runs/{run_id}/guidance", response_model=WorkflowRun)
 def guide_run(run_id: str, body: RunGuidanceInput, x_actor_id: str | None = Header(default=None)) -> WorkflowRun:
-    get_run(run_id, x_actor_id)
+    run = get_run(run_id, x_actor_id)
     if _workflow is None:
         raise HTTPException(status_code=503, detail="Workflow worker is not ready")
     from .agents import active_config
-    if not active_config().configured:
+    if run.agent_mode != "assistant" and not active_config().configured:
         raise HTTPException(status_code=409, detail="Connect an AI model before sending run direction.")
     try:
         return _workflow.add_guidance(run_id, body.message)

@@ -25,8 +25,9 @@ if (mcpMode) {
   }
 } else {
 const { app, BrowserWindow, dialog, Menu, shell } = require('electron')
-const { existsSync } = require('node:fs')
+const { existsSync, mkdtempSync } = require('node:fs')
 const { join } = require('node:path')
+const { tmpdir } = require('node:os')
 const { startBackend, backendEnvironment } = require('./backend.cjs')
 
 const launchEnvironment = backendEnvironment(process.env, '.')
@@ -38,6 +39,9 @@ let backend
 let mainWindow
 let quitting = false
 const smokeTest = process.argv.includes('--smoke-test')
+// A smoke launch must neither activate the user's instance nor recover their
+// persisted runs/schedules. APPDATA alone does not isolate Electron on Windows.
+if (smokeTest) app.setPath('userData', mkdtempSync(join(tmpdir(), 'cuberize-native-smoke-')))
 const ownsInstance = app.requestSingleInstanceLock()
 
 function openExternal(url) {
@@ -50,11 +54,25 @@ async function createWindow() {
   mainWindow = new BrowserWindow({
     title: 'CubeRize', width: 1440, height: 960, minWidth: 760, minHeight: 560,
     show: false, backgroundColor: '#0c0d10',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#141517', symbolColor: '#e6e8eb', height: 32 },
+    autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url)
     return { action: 'deny' }
+  })
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F11') {
+      event.preventDefault()
+      mainWindow.setFullScreen(!mainWindow.isFullScreen())
+    } else if ((input.control || input.meta) && ['+', '=', '-', '0'].includes(input.key)) {
+      event.preventDefault()
+      const current = mainWindow.webContents.getZoomLevel()
+      mainWindow.webContents.setZoomLevel(input.key === '0' ? 0 : Math.max(-3, Math.min(5, current + (input.key === '-' ? -.5 : .5))))
+    }
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== backend.origin) { event.preventDefault(); openExternal(url) }
@@ -68,7 +86,8 @@ async function createWindow() {
         document.title.toLowerCase().includes('cuberize') &&
         [...document.querySelectorAll('.nav-button')].some(item => item.getAttribute('aria-label') === 'Home') &&
         Boolean(document.querySelector('textarea')) &&
-        [...document.querySelectorAll('button')].some(button => /Start creating|Make a video/.test(button.textContent))
+        Boolean(document.querySelector('button[aria-label="Make a video"]')) &&
+        getComputedStyle(document.querySelector('.window-drag-region')).webkitAppRegion === 'drag'
       `)
       if (!hasApp) await new Promise(resolve => setTimeout(resolve, 100))
     }
@@ -109,11 +128,7 @@ else {
       if (!smokeTest) dialog.showErrorBox('CubeRize service stopped', 'The local video service stopped. Reopen CubeRize to restart it.')
       app.exit(1)
     })
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { label: 'CubeRize', submenu: [{ role: 'quit' }] },
-      { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-      { label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }] },
-    ]))
+    Menu.setApplicationMenu(null)
     await createWindow()
   }).catch(async () => {
     // Never include exception strings: a library error could contain provider

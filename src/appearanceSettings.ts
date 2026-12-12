@@ -56,6 +56,7 @@ export function useAppearance() {
     applyTheme()
     preferredTheme.addEventListener('change', applyTheme)
     document.documentElement.dataset.animations = appearance.animations ? 'on' : 'off'
+    document.documentElement.dataset.gradient = appearance.gradient && appearance.strength > 0 ? 'on' : 'off'
     const style = document.documentElement.style
     style.setProperty('--ui-font', uiFonts[appearance.font].family)
     style.setProperty('--mono', uiFonts[appearance.font].family)

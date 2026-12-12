@@ -83,6 +83,55 @@ class RunGuidanceTests(unittest.TestCase):
         self.manager.submit_agent_output("run-1", task.id, "A paper map opens.", "codex")
         self.assertEqual(self.run.stages[0].assistant_identity, "other")
 
+    def test_concurrent_task_claim_cannot_erase_accepted_output(self) -> None:
+        self.run.agent_mode = "assistant"
+        self.run.state = StageState.QUEUED
+        tasks: dict[str, AgentTaskRecord] = {}
+
+        def save_run(_kind: str, value: WorkflowRun) -> None:
+            self.run = WorkflowRun.model_validate(value.model_dump())
+
+        self.manager.save_run = save_run
+        self.manager.load_agent_task = tasks.get
+        self.manager.save_agent_task = lambda _kind, task: tasks.__setitem__(task.id, AgentTaskRecord.model_validate(task.model_dump()))
+        self.manager._execute("run-1", threading.Event())
+        task = self.manager.get_agent_task("run-1", "codex")
+        read_started, release_read = threading.Event(), threading.Event()
+        errors: list[BaseException] = []
+        held = False
+
+        def load_task(task_id: str) -> AgentTaskRecord | None:
+            nonlocal held
+            value = tasks.get(task_id)
+            if threading.current_thread() is claimant and not held:
+                held = True
+                read_started.set()
+                if not release_read.wait(3):
+                    raise TimeoutError("Claim reader was not released")
+            return value
+
+        def claim() -> None:
+            try:
+                self.manager.get_agent_task("run-1", "codex")
+            except BaseException as error:
+                errors.append(error)
+
+        claimant = threading.Thread(target=claim)
+        self.manager.load_agent_task = load_task
+        claimant.start()
+        try:
+            self.assertTrue(read_started.wait(3))
+            with patch.object(self.manager, "submit"):
+                self.manager.submit_agent_output("run-1", task.id, "The accepted narration.", "other")
+        finally:
+            release_read.set()
+            claimant.join(4)
+        self.assertFalse(claimant.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(tasks[task.id].status, "submitted")
+        self.assertEqual(tasks[task.id].output, "The accepted narration.")
+        self.assertEqual(tasks[task.id].assistant_identity, "other")
+
     def test_guidance_targets_next_unstarted_model_stage_and_is_persisted(self) -> None:
         added = self.manager.add_guidance("run-1", "Keep the script unchanged; use close-up map details in the storyboard.")
         self.assertEqual(added.guidance[0].applies_from_stage, "storyboard")

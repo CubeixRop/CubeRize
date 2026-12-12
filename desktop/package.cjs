@@ -7,6 +7,7 @@ const { buildRuntime } = require('./runtime.cjs')
 
 async function build() {
   const root = resolve(__dirname, '..')
+  const outputDirectory = resolve(process.env.CUBERIZE_PACKAGE_OUT || join(root, 'release'))
   const staging = await mkdtemp(join(tmpdir(), 'cuberize-desktop-'))
   try {
     const appDirectory = join(staging, 'app')
@@ -35,7 +36,7 @@ async function build() {
     await copyRuntimeDependencies(root, appDirectory)
     await buildRuntime(root, serverDirectory)
     const outputs = await packager({
-      dir: appDirectory, out: join(root, 'release'), name: 'CubeRize',
+      dir: appDirectory, out: outputDirectory, name: 'CubeRize',
       executableName: 'CubeRize', platform: process.platform, arch: process.arch,
       electronVersion: require('electron/package.json').version,
       asar: true, overwrite: true, extraResource: [serverDirectory],
@@ -48,7 +49,7 @@ async function build() {
         await cp(join(root, 'node_modules', ...name.split('/'), file), join(licenses, `${name.replaceAll('/', '-')}.txt`))
       }
     }
-    process.stdout.write('CubeRize desktop package created in release/ with its private Python service and FFmpeg tools.\n')
+    process.stdout.write(`CubeRize desktop package created in ${outputDirectory} with its private Python service and FFmpeg tools.\n`)
   } finally {
     if (dirname(resolve(staging)) !== resolve(tmpdir()) || !basename(staging).startsWith('cuberize-desktop-')) {
       throw new Error('Unexpected desktop staging path; cleanup was skipped.')

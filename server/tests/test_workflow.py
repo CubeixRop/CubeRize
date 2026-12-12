@@ -269,6 +269,31 @@ class CubeRizeWorkflowTests(unittest.TestCase):
         self.assertEqual(self.client.get(video["output_url"]).status_code, 200)
         self.assertEqual(self.client.get(video["thumbnail_url"]).status_code, 200)
 
+    def test_assistant_guidance_reaches_next_task_without_provider_connection(self) -> None:
+        style, _ = self.create_style_fixture()
+        started = self.client.post("/api/runs", json={
+            "title": "Guided assistant", "style_id": style["id"],
+            "video_format": "short", "prompt": "A map opens.",
+            "duration_seconds": 8, "agent_mode": "assistant", "review_mode": "hands_off",
+        })
+        self.assertEqual(started.status_code, 202, started.text)
+        run_id = started.json()["id"]
+        try:
+            task = self.wait_agent_task(run_id, "script")
+            direction = "Show a close view of the folded paper edge."
+            response = self.client.post(f"/api/runs/{run_id}/guidance", json={"message": direction})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["guidance"][0]["applies_from_stage"], "storyboard")
+            accepted = self.client.post(f"/api/runs/{run_id}/agent-output", json={
+                "request_id": task["id"], "output": "A map opens on a wooden desk.",
+            })
+            self.assertEqual(accepted.status_code, 200, accepted.text)
+            next_task = self.wait_agent_task(run_id, "storyboard")
+            self.assertIn(direction, next_task["user"])
+            self.assertNotIn(direction, task["user"])
+        finally:
+            self.client.post(f"/api/runs/{run_id}/stop")
+
     def test_assistant_mode_hands_off_model_stages_without_provider(self) -> None:
         style, _ = self.create_style_fixture()
         response = self.client.post("/api/runs", json={

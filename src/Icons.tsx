@@ -1,14 +1,19 @@
 import {
-  ArrowRight, BookOpen, Cable, Check, ChevronDown, ChevronRight, CircleHelp,
+  ArrowRight, ArrowUp, BookOpen, Building2, Cable, Check, ChevronDown, ChevronRight, CircleHelp,
   Clapperboard, Command, Contrast, Cpu, Ellipsis, House, Layers, Link,
-  Maximize, Minimize, MonitorPlay, Pause, Play, Plus, Repeat2, Search, Settings, Smartphone,
-  SlidersHorizontal, SquarePen, Star, Upload, type LucideIcon,
+  Maximize, Minimize, MonitorPlay, Palette, Pause, Play, Plus, Repeat2, Search, Settings, Smartphone, X,
+  SlidersHorizontal, SquarePen, Star, Timer, Upload, type LucideIcon,
 } from 'lucide-react'
 
 const icons: Record<string, LucideIcon> = {
   home: House,
   film: Clapperboard,
   layers: Layers,
+  palette: Palette,
+  office: Building2,
+  close: X,
+  up: ArrowUp,
+  timer: Timer,
   repeat: Repeat2,
   search: Search,
   plus: Plus,

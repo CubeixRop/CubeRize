@@ -1,4 +1,4 @@
-CubeRize 0.1.2 - Windows x64
+CubeRize 0.1.3 - Windows x64
 
 Extract the entire archive, then open CubeRize.exe.
 Keep resources/ and all other supplied files beside the executable.
@@ -48,5 +48,5 @@ Python and its dependencies are in resources/server/notices/python/.
 The independent FFmpeg/x264 tools are GPL-2.0-or-later; their notices, exact
 source manifest, and build configuration are in resources/server/notices/ffmpeg/.
 Matching media sources and build scripts are available with this release:
-https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.2
-See CubeRize-media-sources-v0.1.2.tar.gz.
+https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.3
+See CubeRize-media-sources-v0.1.3.tar.gz.

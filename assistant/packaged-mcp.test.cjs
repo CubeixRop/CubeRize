@@ -9,7 +9,7 @@ const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 
 const executable = join(
-  resolve(__dirname, '..'), 'release', `CubeRize-${process.platform}-${process.arch}`,
+  resolve(process.env.CUBERIZE_PACKAGE_OUT || join(__dirname, '..', 'release')), `CubeRize-${process.platform}-${process.arch}`,
   process.platform === 'win32' ? 'CubeRize.exe' : 'CubeRize',
 )
 

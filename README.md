@@ -4,11 +4,17 @@ CubeRize is an open-source, local-first desktop app for making long-form and
 short-form videos. It follows the supplied CubeRize design board and uses local
 skills as reusable styles. It does not reproduce a commercial product.
 
-See [the 0.1.2 release](https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.2)
-and [changelog](CHANGELOG.md) for the Routines office redesign and current package
+See [the 0.1.3 release](https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.3)
+and [changelog](CHANGELOG.md) for the latest fixes and current package
 requirements. The Windows release includes its Python service and media tools;
 extract the complete archive and open `CubeRize.exe`. Source development uses the
 prerequisites below.
+
+For development or an agent-assisted update, start with [AGENTS.md](AGENTS.md),
+the [current maintenance handoff](docs/maintenance-state.md), and the
+[repository map](docs/repository-map.md). Use the tracked Graphify graph before
+source exploration; implementation remains with the coordinating agent while
+mapping/review subagents stay read-only.
 
 ## Current scope
 
@@ -186,3 +192,5 @@ successful local render as publication to YouTube.
 
 CubeRize is released under the MIT License. See [LICENSE](LICENSE).
 
+
+Current patch checks: [v0.1.3 validation](docs/release-validation-0.1.3.md) and [regression review](docs/regression-review-0.1.3.md).

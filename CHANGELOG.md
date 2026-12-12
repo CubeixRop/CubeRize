@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.3 — 2026-12-12
+
+- Rebuilt Home around the supplied two-card composer: tabs above the prompt, a compact style/Short–Long/duration toolbar, a smaller send arrow, and a collapsible video gallery. Saved skills remain the style source; no preset styles or sample videos are installed.
+- Added a duration dropdown that displays minutes/seconds and accepts an exact seconds value. Removed the prompt resize handle and unnecessary format icons.
+- Made gradient Off cover CSS interface surfaces in both themes, retaining the requested office dot pattern and actual media.
+- Removed the Local workspace and promotional sidebar cards; placed navigation buttons in a rounded floating card and matched the reference outline icon categories.
+- Removed the native menu/title strip, added an Electron drag region, retained native window controls, and preserved F11 and zoom shortcuts.
+- Serialized assistant task identity updates with output submission so a concurrent task read cannot restore a stale pending record over accepted output.
+- Allowed upcoming-stage guidance on assistant-authored runs without configuring a provider base URL.
+- Isolated native smoke tests from the user profile and added a separate packaging output option to preserve a running older release.
+- Added root AGENTS.md, a full read-only repository map, maintenance handoff, and refreshed Graphify artifacts.
+
+See [validation](docs/release-validation-0.1.3.md) and [regression review](docs/regression-review-0.1.3.md). The regression campaign has one unresolved candidate and no independently confirmed regression; its automatic-review interruption is documented.
+
 ## 0.1.2 — 2026-12-12
 
 - Added a macOS-inspired Settings dialog containing AI connection/model selection and durable appearance preferences: light/dark/system themes, gradient colors/intensity, UI fonts, and an animations toggle that honors reduced motion.

@@ -208,6 +208,12 @@ class WorkflowManager:
         if identity not in {None, "codex", "other"}:
             raise ValueError("Unknown assistant identity")
         with self._lock:
+            # A task read may have overlapped a successful output submission.
+            # Reload under the same lock used by writers before changing metadata.
+            current = self.load_agent_task(task.id) if self.load_agent_task else None
+            if current is None:
+                return task
+            task = current
             run = self.load_run(task.run_id)
             if run is None or run.state != StageState.WAITING_AGENT or task.status != "pending":
                 return task
@@ -226,21 +232,21 @@ class WorkflowManager:
     def submit_agent_output(self, run_id: str, request_id: str, output: str, assistant_identity: str | None = None) -> WorkflowRun:
         if self.load_agent_task is None or self.save_agent_task is None:
             raise ValueError("Assistant handoff storage is unavailable")
-        task = self.load_agent_task(request_id)
-        if task is None or task.run_id != run_id:
-            raise ValueError("Assistant task not found")
-        if task.status == "submitted":
-            if task.output == output:
-                run = self.load_run(run_id)
-                if run is None:
-                    raise ValueError("Workflow not found")
-                return run
-            raise ValueError("Assistant task already has an output")
-        if len(output.strip()) == 0 or len(output) > 40000:
-            raise ValueError("Assistant output must contain 1 to 40,000 characters")
-        task = self._record_assistant_identity(task, assistant_identity)
-        self.save_agent_task("agent_task", task.model_copy(update={"status": "submitted", "output": output}))
         with self._lock:
+            task = self.load_agent_task(request_id)
+            if task is None or task.run_id != run_id:
+                raise ValueError("Assistant task not found")
+            if task.status == "submitted":
+                if task.output == output:
+                    run = self.load_run(run_id)
+                    if run is None:
+                        raise ValueError("Workflow not found")
+                    return run
+                raise ValueError("Assistant task already has an output")
+            if len(output.strip()) == 0 or len(output) > 40000:
+                raise ValueError("Assistant output must contain 1 to 40,000 characters")
+            task = self._record_assistant_identity(task, assistant_identity)
+            self.save_agent_task("agent_task", task.model_copy(update={"status": "submitted", "output": output}))
             current = self._futures.get(run_id)
             if current and not current.done():
                 current.add_done_callback(lambda _: self._resume_after_agent_output(run_id))

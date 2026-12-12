@@ -1,0 +1,16 @@
+# Current maintenance handoff
+
+Updated 2026-12-12 for v0.1.3. Start future work by reading AGENTS.md and repository-map.md, checking Git status and resolving the actual version/tag.
+
+- Public repository: https://github.com/CubeixRop/CubeRize. Release baseline: v0.1.3; the tagged release supplies the complete Windows ZIP, direct executable, corresponding media source archive and SHA256SUMS. Older releases remain intact.
+- Home now follows the two-card screenshot: tabs, prompt, compact style/Short–Long/duration toolbar, exact seconds disclosure, smaller send arrow, helper text and collapsible gallery. No workspace identity/promo blocks or prompt resize grip. Style previews use actual existing-video thumbnails; empty styles use a book placeholder.
+- Sidebar is a separate rounded card. Native menu/title strip is replaced by hidden titlebar/overlay controls and a 32px Electron drag region. Windows WM_NCHITTEST returned HTCAPTION (2) for the strip at 125% DPI; native menu handle is zero. Physical mouse gestures were not automated.
+- Gradient Off now suppresses CSS gradients throughout interface surfaces in both themes; office dots and actual media are retained. Theme/fonts/motion/AI connection remain in Settings. The exact Figma font is unknown; Inter is the bundled default.
+- Fixed task identity GET/output-submission serialization and assistant run guidance without a configured provider. Existing videos/styles retain their snapshots.
+- Current checks: 74 backend tests; 15 desktop/MCP checks; 16 packaged Settings/office checks; 23 Home checks across both themes/four widths plus CSS 200% reflow; native startup/drag recognition; private-runtime render/export; executable MCP portrait 8s and landscape 65s narrated render/export. Build and lint pass. See release-validation-0.1.3.md for evidence and limits.
+- Final package output is release/v0.1.3, using CUBERIZE_PACKAGE_OUT and CUBERIZE_FFMPEG_DIRECTORY=artifacts/media-tools for matching source-built FFmpeg. Never overwrite the older default release folder while it is running. Native --smoke-test uses its own temporary Electron profile.
+- Root owns mutations/builds/publication. Read-only mapping/review workers informed this update; their coverage is in repository-map.md. Graphify AST update contains 1,018 nodes and 2,293 edges. CSS is not parsed by that extractor.
+- Regression campaign: frozen v0.1.1 -> v0.1.2 in /root/cuberize-regression-v013-20261212 (shared WSL host). Accepted preparation, functional discovery and report a005; one UNRESOLVED candidate and zero confirmed regressions. Automatic review rejected the reproducer before experiments. No independent live replay/adjudication exists. Preserve bound campaign.json/progress.md and seals; record continuation in a new ledger file if needed. Do not claim this campaign is complete or clean.
+- Local acceptance evidence and harnesses are outside tracked source in ../CubeRize-validation-v013/. Production user stores and running older app instances were preserved. No provider keys or user database/media are shipped.
+
+Remaining limits: no YouTube publishing/account linking, no named-style imitation without a supplied skill, unknown exact board font, unprofiled performance and no screen-reader/forced-colors certification. The portable exe requires adjacent support files from the ZIP.

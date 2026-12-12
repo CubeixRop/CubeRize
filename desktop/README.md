@@ -86,6 +86,19 @@ npm run desktop:package
 ```
 
 The native app is written to `release/CubeRize-<platform>-<architecture>/`.
+When an older package is running, use a separate output directory to avoid
+Windows file locks and keep that release intact:
+
+```powershell
+$env:CUBERIZE_PACKAGE_OUT = Join-Path (Get-Location) 'release/v0.1.3'
+npm run desktop:package
+npm run desktop:test
+```
+
+Both packaging and the packaged MCP test honor `CUBERIZE_PACKAGE_OUT`. In this
+example the app is in `release/v0.1.3/CubeRize-win32-x64/`; use that path for
+runtime/native checks. Remove the variable to return to the default output.
+
 On Windows x64, keep the whole folder together and launch `CubeRize.exe`. The
 package includes Electron/Node.js, the interface, a frozen Python service with
 its dependencies, and private `ffmpeg.exe`/`ffprobe.exe` tools. End users do not

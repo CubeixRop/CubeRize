@@ -2,7 +2,9 @@ import Icon from './Icons'
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, PORTABLE_STYLE_MAX_BYTES, type PortableStyleFile, type Bootstrap, type ReviewMode as ApiReviewMode, type Scene, type Skill as ApiSkill, type Stage, type Style as ApiStyle, type Video as ApiVideo, type WorkflowRun } from './api'
 import './App.css'
+import './Home.css'
 import ComposerStylePicker from './ComposerStylePicker'
+import DurationPicker from './DurationPicker'
 import AppSettings, { type SettingsSection } from './AppSettings'
 import { useAppearance } from './appearanceSettings'
 import ExportPanel from './ExportPanel'
@@ -70,6 +72,7 @@ function App() {
   const [format, setFormat] = useState<Format>('Short')
   const [review, setReview] = useState<ReviewMode>('Key checkpoints')
   const [prompt, setPrompt] = useState('')
+  const [homeGalleryExpanded, setHomeGalleryExpanded] = useState(true)
   const [duration, setDuration] = useState(30)
   const [selectedStyleId, setSelectedStyleId] = useState('')
   const [styleQuery, setStyleQuery] = useState('')
@@ -127,7 +130,6 @@ function App() {
     return () => window.clearInterval(timer)
   }, [runs, routines, refresh])
   const activeStyle = styles.find(item => item.id === activeStyleId) ?? styles[0]
-  const activeSkill = activeStyle?.skillId ? skills.find(skill => skill.id === activeStyle.skillId) : undefined
   const filteredStyles = useMemo(() => styles.filter(item => item.name.toLowerCase().includes(styleQuery.toLowerCase()) && (!onlyFavorites || item.favorite)), [styles, styleQuery, onlyFavorites])
   const filteredVideos = useMemo(() => videos.filter(video => {
     const tabMatch = videoTab === 'All' || (videoTab === 'Building' ? video.status === 'Building' || video.status === 'Waiting review' : video.status === 'Ready')
@@ -367,19 +369,17 @@ function App() {
   }
 
   return (
-    <div className={screen === 'routines' ? 'app-shell routines-shell' : 'app-shell'}>
+    <div className={`app-shell ${screen === 'routines' ? 'routines-shell' : ''} ${navigator.userAgent.includes('Electron/') ? 'desktop-shell' : ''}`}>
+      <div className="window-drag-region" aria-hidden="true"/>
       <aside className="sidebar">
         <button className="brand" onClick={() => setScreen('make')} aria-label="CubeRize home"><span className="brand-mark"><i/><i/><i/></span><span>cube<span className="brand-light">rize</span></span></button>
-        <div className="workspace-switch"><span className="workspace-avatar">C</span><span className="workspace-text"><b>Local workspace</b><small>On this device</small></span><Icon name="down" size={15}/></div>
-        <p className="nav-label">WORKSPACE</p>
         <nav className="primary-nav" aria-label="Main navigation">
           <NavButton active={screen === 'make'} icon="home" label="Home" onClick={() => setScreen('make')} />
           <NavButton active={screen === 'videos' || screen === 'editor'} icon="film" label="Videos" badge={videos.filter(v => v.status === 'Building').length || undefined} onClick={() => setScreen('videos')} />
-          <NavButton active={screen === 'styles'} icon="layers" label="Styles" onClick={() => setScreen('styles')} />
-          <NavButton active={screen === 'routines'} icon="repeat" label="Routines" onClick={() => setScreen('routines')} />
+          <NavButton active={screen === 'styles'} icon="palette" label="Styles" onClick={() => setScreen('styles')} />
+          <NavButton active={screen === 'routines'} icon="office" label="Routines" onClick={() => setScreen('routines')} />
         </nav>
         <div className="sidebar-spacer"/>
-        <div className="sidebar-tip"><span className="tip-icon"><Icon name="spark" size={15}/></span><b>Build at your pace</b><p>Pick the checkpoints that match how you like to work.</p><button onClick={() => { setScreen('make'); window.setTimeout(() => document.getElementById('review-modes')?.scrollIntoView({ behavior: 'smooth' }), 0) }}>Explore run modes <Icon name="chevron" size={14}/></button></div>
         <button className="nav-button muted-nav" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-expanded={modal === 'settings'} onClick={() => openSettings()}><Icon name="settings"/><span>Settings</span></button>
       </aside>
 
@@ -390,23 +390,36 @@ function App() {
           {!loading && !catalog && <div className="empty-state"><h3>CubeRize server is offline</h3><p>Start the local server, then retry the connection.</p><button className="primary-button" onClick={() => { setLoading(true); void refresh(true) }}>Retry</button></div>}
           {!loading && catalog && <>
           {(screen === 'make' || screen === 'references' || screen === 'analyse') && <>
-            <div className="page-heading"><div><span className="eyebrow">YOUR VIDEO WORKSPACE</span><h1>What video do you want to make?</h1><p>Turn a prompt into a video, one step at a time.</p></div><button className="quiet-button" onClick={() => { setSelectedRoutineId(''); setModal('new-routine') }}><Icon name="repeat" size={16}/> Set up a routine</button></div>
-            <ProductionFlow current="create" onCreate={() => setScreen('make')}/>
-            <div className="mode-tabs" role="tablist" aria-label="Creation mode"><ModeTab selected={screen === 'make'} icon="spark" label="Make" onClick={() => setScreen('make')}/><ModeTab selected={screen === 'references'} icon="book" label="References" onClick={() => setScreen('references')}/><ModeTab selected={screen === 'analyse'} icon="search" label="Analyse" onClick={() => setScreen('analyse')}/><span className="mode-note">Choose a workflow</span></div>
-            {screen === 'make' && <div className="create-layout"><div className="create-column"><form onSubmit={startProduction}>
-              <section className="panel prompt-panel"><div className="panel-head"><div><span className="step-index">01</span><h2>Write the narration or script</h2></div><span className="optional-label">Required</span></div><textarea aria-label="Video narration or script" className="prompt-input" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Write the narration you want in the video..." rows={4} required maxLength={12000}/><div className="prompt-bottom"><span><Icon name="spark" size={15}/> The local renderer visualizes the supplied words</span><span>{prompt.length}/12000</span></div>
-              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">02</span><h2>Choose a video format</h2></div></div><div className="format-options"><FormatCard value="Short" current={format} icon="▶" title="Short-form" detail="Vertical · quick story" onClick={() => setFormat('Short')}/><FormatCard value="Long" current={format} icon="▱" title="Long-form" detail="Widescreen · full story" onClick={() => setFormat('Long')}/></div>
-              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">03</span><h2>Pick a style</h2></div></div><ComposerStylePicker styles={styles} selectedId={activeStyle?.id ?? ''} onSelect={setActiveStyleId} onAddStyle={() => openAddStyle()}/>
-              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">04</span><h2>Set target duration</h2></div></div><label className="field-label duration-field">Seconds<input type="number" min={8} max={format === 'Short' ? 180 : 1800} value={duration} onChange={e => setDuration(Math.max(8, Math.min(Number(e.target.value), format === 'Short' ? 180 : 1800)))}/><small>{format === 'Short' ? '8–180 seconds' : '8–1,800 seconds'}</small></label>
-              <div className="field-divider"/><div className="panel-head tight-head"><div><span className="step-index">05</span><h2>Choose review checkpoints</h2></div></div><ReviewChoices value={review} onChange={setReview}/>
-              <button className="more-options" type="button" onClick={() => setScreen('references')}><Icon name="plus" size={16}/><span>References <small>Inspect reference videos and save a skill</small></span><Icon name="chevron" size={15}/></button>
-              <div className="submit-row"><span/><button className="primary-button" type="submit" disabled={busy || !activeStyle || activeStyle.needsDefinition}><Icon name="spark" size={16}/> {busy ? 'Starting…' : 'Start creating'} <Icon name="chevron" size={15}/></button></div>
-              </section></form>
-              <div className="bottom-note"><Icon name="book" size={16}/><span>Your styles define the visual direction. Add a style with your own skill instructions.</span></div>
-            </div><div className="right-rail">{activeStyle ? <div className="rail-card selected-style-card"><div className="rail-card-head"><h3>Selected style</h3><button className="dots-button" aria-label="Manage saved styles" onClick={() => setScreen('styles')}><Icon name="more"/></button></div><div className="selected-style-preview"><span className="preview-art"><span>{activeStyle?.name.slice(0, 1) ?? 'C'}</span></span><b>{activeStyle?.name ?? 'Choose a style'}</b><span className="style-meta-tag">{activeSkill ? 'Saved skill' : 'Needs a skill definition'}</span></div><p className="style-undefined">{activeSkill?.body ?? 'No skill is attached yet. Add a saved skill to define this style.'}</p>{activeStyle && activeStyle.owner === 'You' && <button className="update-inline" onClick={() => openUpdate(activeStyle)}>Update skill <Icon name="edit" size={14}/></button>}</div> : <div className="rail-card selected-style-card"><div className="rail-card-head"><h3>Your style</h3></div><p className="style-undefined">Save your skill instructions as a style for videos and routines.</p><button type="button" className="quiet-button" onClick={() => openAddStyle()}>Add style</button></div>}
-              <AgentPreview agents={agentRoles} onOpen={() => setScreen('agents')}/>
-              <div className="rail-card routine-rail"><div className="rail-card-head"><h3>Your routines</h3><button className="text-link" onClick={() => setScreen('routines')}>View all</button></div>{routines.slice(0, 2).map(routine => <RoutineMini key={routine.id} routine={routine} styles={allStyles} onClick={() => setScreen('routines')}/>)}</div>
-            </div></div>}
+            <section className="home-workspace">
+              <h1>What video do you want to make?</h1>
+              <form className="home-composer" onSubmit={startProduction}>
+                <div className="composer-topline">
+                  <div className="composer-tabs" role="tablist" aria-label="Creation mode">
+                    <ModeTab selected={screen === 'make'} icon="spark" label="Make" onClick={() => setScreen('make')}/>
+                    <ModeTab selected={screen === 'references'} icon="book" label="References" onClick={() => setScreen('references')}/>
+                    <ModeTab selected={screen === 'analyse'} icon="search" label="Analyse" onClick={() => setScreen('analyse')}/>
+                  </div>
+                  <label className="composer-review" id="review-modes"><span className="sr-only">Review checkpoints</span><select aria-label="Review checkpoints" value={review} onChange={event => setReview(event.target.value as ReviewMode)}><option>Every step</option><option>Key checkpoints</option><option>Hands-off</option></select></label>
+                </div>
+                <div className="composer-inner-card">
+                <textarea aria-label="Video narration or script" className="composer-input" value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="What do you want to make? Describe the idea, or write your narration…" rows={3} required maxLength={12000}/>
+                <div className="composer-toolbar">
+                  <button type="button" className="composer-reference" aria-label="Open references" title="References" onClick={() => setScreen('references')}><Icon name="plus" size={17}/></button>
+                  <ComposerStylePicker styles={styles.map(style => ({ ...style, description: skills.find(skill => skill.id === style.skillId)?.description, thumbnailUrl: videos.find(video => video.styleName === style.name && video.thumbnailUrl)?.thumbnailUrl }))} selectedId={activeStyle?.id ?? ''} onSelect={setActiveStyleId} onAddStyle={() => openAddStyle()}/>
+                  <div className="composer-format" role="group" aria-label="Video format">{(['Short', 'Long'] as const).map(value => <button key={value} type="button" aria-pressed={format === value} onClick={() => { setFormat(value); if (value === 'Short') setDuration(Math.min(duration, 180)) }}>{value}</button>)}</div>
+                  <DurationPicker seconds={duration} maximum={format === 'Short' ? 180 : 1800} onChange={setDuration}/>
+                  <button className="composer-submit" aria-label="Make a video" title="Make a video" type="submit" disabled={busy || !activeStyle || activeStyle.needsDefinition}><Icon name="up" size={16}/><span className="sr-only">{busy ? 'Starting…' : 'Make a video'}</span></button>
+                </div>
+                </div>
+                <p className="composer-hint" aria-live="polite">{busy ? 'Starting your video…' : !activeStyle ? 'Add a style to start.' : activeStyle.needsDefinition ? 'Add a skill to this style to start.' : 'Your saved skill sets the direction.'}</p>
+              </form>
+              {screen === 'make' && <section className="home-videos" aria-label="Made with CubeRize">
+                <div className="home-videos-heading"><div className="home-gallery-title"><h2>Made with CubeRize</h2><button className="home-gallery-toggle" type="button" aria-label={homeGalleryExpanded ? 'Collapse video gallery' : 'Expand video gallery'} title={homeGalleryExpanded ? 'Collapse video gallery' : 'Expand video gallery'} aria-expanded={homeGalleryExpanded} aria-controls="home-video-gallery" onClick={() => setHomeGalleryExpanded(!homeGalleryExpanded)}><Icon name={homeGalleryExpanded ? 'down' : 'chevron'} size={16}/></button></div><div className="home-gallery-actions"><button className="text-link" type="button" onClick={() => setScreen('agents')}>Agent workflow</button><button className="text-link" type="button" onClick={() => setScreen('videos')}>View all videos <Icon name="chevron" size={13}/></button></div></div>
+                <div id="home-video-gallery" hidden={!homeGalleryExpanded}>{videos.length ? <div className="home-video-gallery">{videos.slice(0, 8).map(video => <button className={video.format === 'Long' ? 'home-video landscape' : 'home-video portrait'} key={video.id} type="button" onClick={() => { setEditorVideoId(video.id); setFineTuneVideoId(''); setSelectedRun(runs.find(run => run.id === video.runId) ?? null); setScreen('editor') }}>
+                  <span className="home-video-art">{video.thumbnailUrl ? <img src={video.thumbnailUrl} alt=""/> : <Icon name="film" size={30}/>}<span className="home-video-play"><Icon name="play" size={18}/></span></span><b>{video.title}</b><small>{video.styleName} · {video.status}</small>
+                </button>)}</div> : <div className="home-gallery-empty"><Icon name="film" size={30}/><p>Your videos will appear here.</p><span>Start with an idea and a saved skill.</span></div>}</div>
+              </section>}
+            </section>
 
             {(screen === 'analyse' || screen === 'references') && <AnalysePage onAttach={(blueprint, title) => { setStylePrefill({ name: title.slice(0, 120), instructions: blueprint }); setModal('new-style') }}/>}
           </>}
@@ -548,12 +561,7 @@ function ProductionFlow({ current, onCreate, onRun, onDone }: { current: 'create
   return <nav className="production-flow" aria-label="Video production flow"><ol>{steps.map((step, index) => <li key={step.id} className={`${index === currentIndex ? 'flow-current' : ''} ${index < currentIndex ? 'flow-complete' : ''}`}><button type="button" onClick={step.onClick} disabled={!step.onClick} aria-current={step.id === current ? 'step' : undefined}><span className="flow-step-mark">{index < currentIndex ? <Icon name="check" size={14}/> : <Icon name={step.icon} size={15}/>}</span><span><b>{step.label}</b><small>{step.detail}</small></span><span className="flow-step-number">0{index + 1}</span></button>{index < steps.length - 1 && <span className="flow-connector" aria-hidden="true"><i/><Icon name="chevron" size={16}/></span>}</li>)}</ol></nav>
 }
 function NavButton({ active, icon, label, badge, onClick }: { active: boolean; icon: string; label: string; badge?: number; onClick: () => void }) { return <button aria-label={label} title={label} className={`nav-button ${active ? 'nav-active' : ''}`} onClick={onClick}><Icon name={icon}/><span>{label}</span>{badge !== undefined && <span className="nav-badge">{badge}</span>}</button> }
-function ModeTab({ selected, icon, label, onClick }: { selected: boolean; icon: string; label: string; onClick: () => void }) { return <button role="tab" aria-selected={selected} className={`mode-tab ${selected ? 'mode-active' : ''}`} onClick={onClick}><Icon name={icon} size={16}/>{label}</button> }
-function FormatCard({ value, current, icon, title, detail, onClick }: { value: Format; current: Format; icon: string; title: string; detail: string; onClick: () => void }) { return <button type="button" className={`format-card ${value === current ? 'format-selected' : ''}`} onClick={onClick}><span className="format-icon">{icon}</span><span><b>{title}</b><small>{detail}</small></span><span className="radio-mark"/></button> }
-function ReviewChoices({ value, onChange }: { value: ReviewMode; onChange: (value: ReviewMode) => void }) { const choices: [ReviewMode, string, string][] = [['Every step', 'Step by step', 'Review each stage before the next begins.'], ['Key checkpoints', 'Key checkpoints', 'Review the script and the finished preview.'], ['Hands-off', 'Run on its own', 'Let the workflow move through each stage.']]; return <div className="review-options" id="review-modes">{choices.map(([mode, title, detail]) => <button type="button" key={mode} className={`review-option ${value === mode ? 'review-selected' : ''}`} onClick={() => onChange(mode)}><span className="radio-mark"/><span><b>{title}</b><small>{detail}</small></span></button>)}</div> }
-function AgentPreview({ agents, onOpen }: { agents: AgentDefinition[]; onOpen: () => void }) {
-  return <div className="rail-card agent-preview"><div className="rail-card-head"><div><h3>Agent workflow</h3><small>Six stages with visible handoffs</small></div><span className="agents-count">{agents.length} agents</span></div><div className="agent-stack">{agents.slice(0, 4).map((agent, index) => <div className="agent-row" key={agent.id}><span className={`agent-avatar agent-${index}`}>{['S','B','V','A'][index]}</span><span className="agent-copy"><b>{agent.name}</b><small>{agent.summary}</small></span></div>)}</div><div className="agent-footer"><button className="text-link" onClick={onOpen}>View agents <Icon name="chevron" size={14}/></button></div></div>
-}
+function ModeTab({ selected, icon, label, onClick }: { selected: boolean; icon: string; label: string; onClick: () => void }) { return <button type="button" role="tab" aria-selected={selected} className={`mode-tab ${selected ? 'mode-active' : ''}`} onClick={onClick}><Icon name={icon} size={16}/>{label}</button> }
 function AgentSetupPage({ capabilities, provider, run, onBack }: { capabilities: Bootstrap['capabilities']; provider: AgentProviderStatus; run?: WorkflowRun | null; onBack: () => void }) {
   const ttsEngine = typeof capabilities.tts_engine === 'string' ? capabilities.tts_engine : null
   const renderer = typeof capabilities.renderer === 'string' ? capabilities.renderer : 'local storyboard renderer'
@@ -581,7 +589,6 @@ function AgentSetupPage({ capabilities, provider, run, onBack }: { capabilities:
     <div className="agent-setup-footnote">Script Writer, Storyboard, and Visual Director can use a connected assistant or the optional built-in model provider. Audio, rendering, and file checks run locally.</div>
   </section>
 }
-function RoutineMini({ routine, styles, onClick }: { routine: Routine; styles: Style[]; onClick: () => void }) { const style = styles.find(s => s.id === routine.styleId); return <button className="routine-mini" onClick={onClick}><span className="routine-dot"/><span><b>{routine.name}</b><small>{style?.name ?? 'Style removed'} · {routine.format}</small></span><Icon name="chevron" size={15}/></button> }
 function StyleCard({ style, skill, onFavorite, onUpdate, onShare, onUse }: { style: Style; skill?: Skill; onFavorite: () => void; onUpdate: () => void; onShare: () => void; onUse: () => void }) {
   return <article className="style-card"><div className={`style-card-art art-${style.id.slice(-4)}`}><button className={`favorite-button ${style.favorite ? 'favorited' : ''}`} title={style.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={onFavorite}><Icon name="star" size={16}/></button><div className="style-art-mark">{style.name.slice(0, 1)}</div><span className="art-caption">{style.needsDefinition ? 'REFERENCE' : 'SAVED SKILL'}</span></div><div className="style-card-body">
     <div className="style-name-row"><h3>{style.name}</h3><span className={`visibility-pill ${style.visibility === 'Everyone' ? 'public-pill' : ''}`}>{style.visibility}</span></div>
