@@ -376,7 +376,7 @@ function App() {
       <DotBackground animations={appearance.animations} boundary={screen === 'make' ? homePatternEnd : undefined}/>
       <div className="window-drag-region" aria-hidden="true"/>
       <aside className="sidebar">
-        <button className="brand" onClick={() => setScreen('make')} aria-label="CubeRize home"><span className="brand-mark"><i/><i/><i/></span><span>cube<span className="brand-light">rize</span></span></button>
+        <button className="brand" onClick={() => setScreen('make')} aria-label="CubeRize home"><span className="brand-mark"><i/><i/><i/></span><span>Cube<span className="brand-light">Rize</span></span></button>
         <nav className="primary-nav" aria-label="Main navigation">
           <NavButton active={screen === 'make'} icon="home" label="Home" onClick={() => setScreen('make')} />
           <NavButton active={screen === 'videos' || screen === 'editor'} icon="film" label="Videos" badge={videos.filter(v => v.status === 'Building').length || undefined} onClick={() => setScreen('videos')} />

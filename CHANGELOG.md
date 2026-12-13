@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 — 2026-12-13
+
+- Capitalized the upper-left CubeRize wordmark and the app/page title to match the product name.
+- Updated package and API version metadata for 0.1.4.
+- Validation: lint, production UI build, 74 backend tests, and 15 desktop/MCP checks passed. Regression discovery reviewed all 33 changed paths and found one unresolved Windows editing-shortcut candidate. The paired native keyboard experiment could not run because the available background input path blocks keyboard chords; no regression is confirmed. See the 0.1.4 validation and regression review for exact scope and limits.
+
 ## 0.1.3 — 2026-12-12
 
 - Added a true-black dark workspace with a restrained reactive dot/grid field. Home limits it to the area above Made with CubeRize; the gallery remains plain. Light mode uses fine grey dots on off-white without grid lines. Dots fade near the pointer and return as it moves; motion-disabled settings make the change immediate. The same canvas stays available in the routine office fullscreen view. Configurable gradients color glass surfaces while the canvas keeps its neutral base.

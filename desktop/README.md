@@ -90,13 +90,13 @@ When an older package is running, use a separate output directory to avoid
 Windows file locks and keep that release intact:
 
 ```powershell
-$env:CUBERIZE_PACKAGE_OUT = Join-Path (Get-Location) 'release/v0.1.3'
+$env:CUBERIZE_PACKAGE_OUT = Join-Path (Get-Location) 'release/v0.1.4'
 npm run desktop:package
 npm run desktop:test
 ```
 
 Both packaging and the packaged MCP test honor `CUBERIZE_PACKAGE_OUT`. In this
-example the app is in `release/v0.1.3/CubeRize-win32-x64/`; use that path for
+example the app is in `release/v0.1.4/CubeRize-win32-x64/`; use that path for
 runtime/native checks. Remove the variable to return to the default output.
 
 On Windows x64, keep the whole folder together and launch `CubeRize.exe`. The

@@ -203,7 +203,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="CubeRize API",
-    version="0.1.3",
+    version="0.1.4",
     description="Local single-user video production app. Bind the server to loopback only.",
     lifespan=lifespan,
 )
