@@ -73,8 +73,8 @@ async function check(folder, output) {
     await send('Debugger.evaluateOnCallFrame',{callFrameId:frame.callFrameId,expression:`app.setPath("userData",${JSON.stringify(profile)})`})
     const ready=pausedAt(readyLine)
     await send('Debugger.resume'); frame=await ready
-    const captured=await send('Debugger.evaluateOnCallFrame',{callFrameId:frame.callFrameId,expression:'globalThis.__editing={window:mainWindow,clipboard:require("electron").clipboard,quit:app.quit.bind(app)};app.quit=()=>{};({version:app.getVersion(),electron:process.versions.electron,menuAbsent:Menu.getApplicationMenu()===null})',returnByValue:true})
-    assert.ok(!captured.exceptionDetails, 'Could not capture native window')
+    const captured=await send('Debugger.evaluateOnCallFrame',{callFrameId:frame.callFrameId,expression:'globalThis.__editing={window:mainWindow,clipboard:process.mainModule.require("electron").clipboard,quit:app.quit.bind(app)};app.quit=()=>{};({version:app.getVersion(),electron:process.versions.electron,menuAbsent:Menu.getApplicationMenu()===null})',returnByValue:true})
+    assert.ok(!captured.exceptionDetails, JSON.stringify(captured.exceptionDetails))
     await send('Debugger.resume')
     async function evaluate(expression) {
       const response=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true})
