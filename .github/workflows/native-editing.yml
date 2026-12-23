@@ -7,7 +7,9 @@ on:
         default: 0.1.2,0.1.4
         required: true
 permissions:
-  contents: read
+  # Draft release downloads require push access. The job only downloads releases;
+  # it never creates tags, changes assets, or publishes. No personal token is used.
+  contents: write
 jobs:
   native-editing:
     runs-on: windows-latest
