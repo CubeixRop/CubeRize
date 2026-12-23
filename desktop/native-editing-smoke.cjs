@@ -86,8 +86,8 @@ async function check(folder, output) {
       const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
       const key=async(keyCode,modifiers=["control"])=>{contents.sendInputEvent({type:"keyDown",keyCode,modifiers});contents.sendInputEvent({type:"keyUp",keyCode,modifiers});await delay(200)}
       const result=[]
-      const snapshot=async(label)=>{const state=await contents.executeJavaScript('(()=>{const e=document.querySelector("textarea");return {value:e.value,start:e.selectionStart,end:e.selectionEnd,active:document.activeElement===e,focused:document.hasFocus()}})()');result.push({label,...state,clipboard:clipboard.readText(),visible:window.isVisible()})}
-      clipboard.writeText("CUBERIZE_CI_CLIPBOARD")
+      const snapshot=async(label)=>{const state=await contents.executeJavaScript('(()=>{const e=document.querySelector("textarea");return {value:e.value,start:e.selectionStart,end:e.selectionEnd,active:document.activeElement===e,focused:document.hasFocus()}})()');result.push({label,...state,clipboard:await clipboard.readText(),visible:window.isVisible()})}
+      await clipboard.writeText("CUBERIZE_CI_CLIPBOARD")
       await contents.executeJavaScript('document.querySelector("textarea").focus()');contents.focus()
       await contents.insertText("CubeRize editing");await delay(200);await snapshot("typed")
       await key("A");await snapshot("select-all")
@@ -98,7 +98,7 @@ async function check(folder, output) {
       await key("Right");await key("V");await snapshot("paste-copy")
       await key("A");await key("X");await snapshot("cut")
       await key("V");await snapshot("paste-cut")
-      clipboard.clear()
+      await clipboard.clear()
       return result
     })()`)
     const result={folder,profile,meta:captured.result.value,snapshots}
