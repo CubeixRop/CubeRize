@@ -1,6 +1,11 @@
 name: Native Windows editing regression
 on:
   workflow_dispatch:
+    inputs:
+      versions:
+        description: Comma-separated release versions to verify
+        default: 0.1.2,0.1.4
+        required: true
 permissions:
   contents: read
 jobs:
@@ -17,10 +22,12 @@ jobs:
       - name: Download and verify pinned releases
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSIONS: ${{ inputs.versions }}
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          foreach ($version in @("0.1.2", "0.1.4")) {
+          foreach ($version in $env:RELEASE_VERSIONS.Split(",")) {
+            if ($version -notmatch '^0\.1\.[0-9]+$') { throw "Invalid release version" }
             $folder = Join-Path $env:RUNNER_TEMP "cuberize-$version"
             New-Item -ItemType Directory -Path $folder | Out-Null
             gh release download "v$version" --repo $env:GITHUB_REPOSITORY --pattern CubeRize-Windows-x64.zip --pattern SHA256SUMS.txt --dir $folder
