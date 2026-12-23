@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 — 2026-12-23
+
+- Added explicit window-scoped select-all, copy, cut, paste, undo and redo accelerators while preserving the menu-free window, F11 and bounded zoom. Ordinary typing, AltGr and unrelated modifier combinations pass through.
+- Gave each Electron MCP launcher a private temporary profile and disabled its GPU initialization to prevent shared Chromium cache collisions with the desktop or another assistant session. Added simultaneous packaged-session coverage that checks stderr for cache failures.
+- Updated package/API/MCP/executable metadata, the complete portable Windows ZIP, matching media source archive, checksums, maintenance navigation and knowledge graph for 0.1.5.
+- Validation includes 74 backend tests, 19 desktop/MCP tests, native startup/drag/edit checks, 23 Home checks, 16 Settings/office checks and complete narrated short/long assistant render/export runs. See [release validation](docs/release-validation-0.1.5.md) and [regression review](docs/regression-review-0.1.5.md) for exact coverage and limits.
+
 ## 0.1.4 — 2026-12-13
 
 - Capitalized the upper-left CubeRize wordmark and the app/page title to match the product name.

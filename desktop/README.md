@@ -90,14 +90,21 @@ When an older package is running, use a separate output directory to avoid
 Windows file locks and keep that release intact:
 
 ```powershell
-$env:CUBERIZE_PACKAGE_OUT = Join-Path (Get-Location) 'release/v0.1.4'
+$env:CUBERIZE_PACKAGE_OUT = Join-Path (Get-Location) 'release/v0.1.5'
 npm run desktop:package
 npm run desktop:test
 ```
 
 Both packaging and the packaged MCP test honor `CUBERIZE_PACKAGE_OUT`. In this
-example the app is in `release/v0.1.4/CubeRize-win32-x64/`; use that path for
+example the app is in `release/v0.1.5/CubeRize-win32-x64/`; use that path for
 runtime/native checks. Remove the variable to return to the default output.
+
+The manual **Native Windows editing regression** GitHub Actions workflow accepts
+comma-separated release versions and checks their ZIP hashes before exercising
+real Home selection/history/clipboard behavior in a disposable Windows runner.
+`native-editing-smoke.cjs` refuses local use to preserve the shared desktop
+clipboard. Keep that guard intact. Its short-lived workflow token needs push
+access to download draft releases; no personal token is supplied to the runner.
 
 On Windows x64, keep the whole folder together and launch `CubeRize.exe`. The
 package includes Electron/Node.js, the interface, a frozen Python service with

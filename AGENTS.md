@@ -97,6 +97,10 @@ node desktop/runtime-smoke.cjs release/CubeRize-win32-x64/resources/server
 
 Use private temporary data for native/UI checks too. Stop only test-owned processes.
 Never claim a skipped packaged/media test proves the package/render works.
+`desktop/native-editing-smoke.cjs` is guarded for disposable GitHub-hosted Windows
+runners because it changes clipboard state. Keep that guard; do not spoof its
+environment locally. The manual `native-editing.yml` workflow downloads and
+hash-checks release ZIPs with a short-lived repository token.
 
 ## Finish an update
 

@@ -1,17 +1,57 @@
 # Current maintenance handoff
 
-Updated 2026-12-13 for the v0.1.4 release candidate. Start future work by reading `AGENTS.md` and `repository-map.md`, checking Git status and HEAD, and reading the current package version.
+Updated 2026-12-23 for v0.1.5. Read `AGENTS.md`, `README.md`, this file and
+`repository-map.md`; inspect Git status, HEAD and current package version before
+continuing. Historical validation is revision-scoped.
 
-- Public repository: https://github.com/CubeixRop/CubeRize. The current source baseline is v0.1.3; v0.1.4 release assets are staged locally in `release/v0.1.4/` and have not yet been published. The complete ZIP includes support files; the adjacent `CubeRize.exe` alone is not a self-contained installer.
-- v0.1.4 changes the top-left wordmark to `CubeRize`, updates the page title, and aligns package/API metadata. The packaged Home browser check read the rendered `.brand` text and document title as `CubeRize`; packaged API reports 0.1.4.
-- v0.1.3 Home follows the two-card screenshot with a larger upper-middle composer, compact style/format/duration toolbar, expandable seconds input, restrained send arrow, and scrollable video gallery. The sidebar is a floating rounded card, and the window has a draggable overlay strip without the native menu.
-- Dark mode uses true-black workspace and restrained dots above the “Made with CubeRize” heading; light mode uses fine grey dots on off-white. Settings control light/dark/system, gradient, font, animations, and AI connection. The exact design-board font is unknown; Inter is the bundled default.
-- Saved styles are backed by skills. Replacing a style skill affects future routines; existing video/run snapshots remain unchanged. Sharing uses importable style files, with imports becoming independent private copies.
-- The app remains a local desktop workflow with six stages: script, storyboard, visuals, audio, assembly, QA. The first three may use an assistant/provider. Do not imply unsupported YouTube publishing/account linking.
-- v0.1.4 checks: lint/build passed; 74 backend tests and 15 desktop/MCP checks passed. Packaged Home 23 checks and Settings/routine office 16 checks passed across listed breakpoints and themes. Native startup/drag, frozen service/media render/export, package layout, and source/package text secret scans passed. Full details are in `release-validation-0.1.4.md`; local evidence is outside the repository in `../CubeRize-validation-v014/`.
-- Regression hunt compares frozen v0.1.2 (`e706077`) with v0.1.3 (`35f1749`), covering all 33 changed paths. It found no confirmed regression and one unresolved editing-shortcut candidate. Reproduction stopped before either frozen build launched because the available background input path cannot send keyboard chords; coverage is incomplete. See `regression-review-0.1.4.md` and the external sealed campaign at `../CubeRize-regression-v014-20261212/`. Do not describe the release as regression-free or claim a shortcut fix.
-- Release artifacts are in `release/v0.1.4/`: `CubeRize-Windows-x64.zip`, `CubeRize.exe`, matching `CubeRize-media-sources-v0.1.4.tar.gz`, and `SHA256SUMS.txt`. Their local hashes were checked against that manifest. Preserve older releases and do not overwrite a running package directory.
-- Root owns code changes, tests/builds, Graphify refresh, documentation, commits, and publication. Read-only repository mapping/review workers inform work only. After code or documentation changes refresh Graphify (`graphify update .`); whole graph-file diffs are expected.
-- Never expose credentials, read private IPC tokens, or package user databases/media. Keep test data isolated from the normal OS app-data directory.
+- Public repository: https://github.com/CubeixRop/CubeRize. Version 0.1.5 is the
+  current source/package version. Release artifacts are under `release/v0.1.5/`.
+  The complete portable ZIP is required; `CubeRize.exe` alone needs adjacent
+  support files. Preserve older releases and never overwrite a running folder.
+- v0.1.5 adds explicit window-scoped editing accelerators without restoring the
+  native menu, retains bounded zoom/F11, and gives each Electron MCP launcher a
+  private temporary Chromium profile with GPU initialization disabled. A new
+  parallel packaged-session test rejects cache creation/move errors.
+- The prior menu-removal hypothesis is rejected for the tested Windows Home
+  textarea: pinned v0.1.2 and v0.1.4 builds retain select-all, undo and redo;
+  hosted published-package checks also retain copy/cut/paste. This is an
+  evidenced exclusion, not a claim that v0.1.4 had a demonstrated editing bug.
+- The frozen investigation covers all 37 paths in v0.1.2 `e706077` through
+  v0.1.4 `ae3b77a`. One candidate was rejected; no regression was confirmed.
+  Independent live replay was blocked by automatic host review. Read-only
+  adjudication and coordinator-authored hosted execution remain distinct.
+  See `regression-review-0.1.5.md` for exact coverage and evidence limits.
+- Validation: lint/build passed; 74 backend and 19 desktop/MCP tests passed,
+  including parallel executable sessions. Packaged Home 23 checks and
+  Settings/office 16 checks passed. Native startup/drag/zoom/fullscreen, frozen
+  service/media export, and narrated short/long six-stage MCP runs passed.
+  Hosted run 51241422288 passed actual v0.1.5 clipboard/history acceptance
+  against the uploaded ZIP. See `release-validation-0.1.5.md`.
+- Local evidence is outside Git in `../CubeRize-validation-v015/` relative to the
+  repository root; the sealed campaign is `../CubeRize-regression-v015-20261213/`.
+  A transient non-JSON `get_run` error under concurrent validation is retained.
+  It did not recur in two complete short/long acceptance runs; its root cause
+  was not established. Do not turn that observation into a proven fix.
+- Home keeps the upper-middle two-card composer, compact style/format/duration
+  toolbar, exact seconds input and scrollable gallery. Sidebar is a floating
+  rounded card. The window drag region and native controls remain usable.
+- Dark workspace is true black with restrained reactive dots above Made with
+  CubeRize; light mode uses fine grey dots on off-white. Settings owns theme,
+  gradient, font, animation and AI connection. The exact board font is unknown;
+  bundled Inter is a default, not an exact identification.
+- Saved skills appear as styles. Replacement affects future runs/routines;
+  existing run/video snapshots stay unchanged. Sharing uses importable files.
+  Imported styles become independent private copies.
+- Supported stages are script, storyboard, visuals, audio, assembly and QA.
+  The first three may use a provider or assistant MCP with no provider URL.
+  Host-controlled effort remains a request. No YouTube publishing/account
+  linking, hosted style registry or arbitrary character-animation generator
+  is implemented.
+- Root owns changes, builds, graph, Git and publication. Mapping/review workers
+  stay read-only. Query Graphify before source exploration; refresh it after
+  changes. Keep graph/report/HTML/manifest tracked. No credentials, production
+  data or private IPC tokens belong in diagnostics, Git or release packages.
 
-Remaining limits: the Windows editing-shortcut candidate is unresolved; regression campaign coverage is incomplete. The exact design-board font is unknown. Accessibility, forced-colors and performance are not certified. YouTube publishing/account linking is unsupported.
+Remaining verification limits include physical keyboard routing, every control,
+unlisted providers/models/platforms, forced colors, exhaustive accessibility and
+performance. Test results do not prove absence of every possible regression.

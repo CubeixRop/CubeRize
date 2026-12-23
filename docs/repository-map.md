@@ -47,12 +47,14 @@ current code and actual tests establish behavior.
 | `assistant/server.cjs` | Stdio MCP tools; structured results and canonical display identity. Keep stdout protocol-clean. |
 | `assistant/ipc.cjs` | Private socket/descriptor lifecycle, bounded allowlisted requests, loopback API bridge. |
 | `desktop/main.cjs` | Electron startup, sandboxed renderer, `--mcp`, native smoke with its own temporary profile, single instance and shutdown. |
+| `desktop/window-shortcuts.cjs`, `window-shortcuts.test.cjs` | Window-scoped native edit, fullscreen and bounded zoom accelerators with no application menu; modifier and dispatch tests. |
 | `desktop/backend.cjs`, `service.py` | Dynamic loopback service, filtered environment, frozen/Python fallback, health, IPC and child cleanup. |
 | `desktop/package.cjs`, `runtime.cjs` | Temporary staging, Electron packaging, isolated hashed Python/PyInstaller build and bundled tools. Windows x64 is the packaged target. |
 | `desktop/build-requirements.in`, `runtime-requirements.txt` | Build input and hashed frozen-runtime dependency lock. |
 | `desktop/build-media-tools.sh` | Reproducible media cross-build from verified source hashes. |
 | `desktop/runtime-notices.py`, `RUNTIME-NOTICES.md`, `WINDOWS-README.txt`, `README.md` | License inventory, distribution obligations, shipped and developer instructions. |
 | `desktop/runtime-smoke.cjs` | Isolated frozen-service UI/metadata/render/export acceptance; no development runtime fallback. |
+| `desktop/native-editing-smoke.cjs`, `.github/workflows/native-editing.yml` | Disposable GitHub-hosted Windows acceptance against hash-verified release ZIPs: real Home text/history/clipboard results. The guard prevents using the shared local clipboard; the short-lived workflow token needs push access to download drafts. |
 
 ## Verification, documentation and configuration
 
