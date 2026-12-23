@@ -17,6 +17,7 @@ async function build() {
     await Promise.all([
       cp(join(__dirname, 'main.cjs'), join(appDirectory, 'main.cjs')),
       cp(join(__dirname, 'backend.cjs'), join(appDirectory, 'backend.cjs')),
+      cp(join(__dirname, 'window-shortcuts.cjs'), join(appDirectory, 'window-shortcuts.cjs')),
       cp(join(root, 'assistant'), join(appDirectory, 'assistant'), {
         recursive: true,
         filter: source => !source.endsWith('.test.cjs'),

@@ -13,7 +13,11 @@ const executable = join(
   process.platform === 'win32' ? 'CubeRize.exe' : 'CubeRize',
 )
 
-test('packaged CubeRize --mcp serves stdio MCP without opening CubeRize', { skip: !existsSync(executable) }, async () => {
+test('parallel packaged MCP sessions serve stdio without opening CubeRize or sharing caches', { skip: !existsSync(executable) }, async () => {
+  await Promise.all([checkSession(), checkSession()])
+})
+
+async function checkSession() {
   const directory = await mkdtemp(join(tmpdir(), 'cuberize-packaged-mcp-'))
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     ['path', 'systemroot', 'windir', 'temp', 'tmp', 'appdata', 'localappdata', 'userprofile'].includes(key.toLowerCase()),
@@ -63,8 +67,9 @@ test('packaged CubeRize --mcp serves stdio MCP without opening CubeRize', { skip
       child.once('close', code => { clearTimeout(timer); resolveExit(code) })
     })
     assert.equal(exitCode, 0)
+    assert.doesNotMatch(stderr, /Unable to (?:move|create) (?:the )?cache|Gpu Cache Creation failed/i)
   } finally {
     if (child.exitCode === null) child.kill()
     await rm(directory, { recursive: true, force: true })
   }
-})
+}

@@ -6,6 +6,13 @@ if (mcpMode) {
   const assistantPath = require('node:fs').existsSync(path.join(__dirname, 'assistant', 'server.cjs'))
     ? path.join(__dirname, 'assistant', 'server.cjs') : path.join(__dirname, '..', 'assistant', 'server.cjs')
   if (runningInElectron) {
+    const { app } = require('electron')
+    const { mkdtempSync } = require('node:fs')
+    const { tmpdir } = require('node:os')
+    // The stdio launcher must not share Chromium caches with the desktop app
+    // or another assistant session while its Node-only child handles MCP.
+    app.setPath('userData', mkdtempSync(path.join(tmpdir(), 'cuberize-mcp-launcher-')))
+    app.disableHardwareAcceleration()
     const { spawn } = require('node:child_process')
     const child = spawn(process.execPath, [assistantPath], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -29,6 +36,7 @@ const { existsSync, mkdtempSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { startBackend, backendEnvironment } = require('./backend.cjs')
+const { handleWindowKey } = require('./window-shortcuts.cjs')
 
 const launchEnvironment = backendEnvironment(process.env, '.')
 for (const key of Object.keys(process.env)) {
@@ -64,15 +72,7 @@ async function createWindow() {
     return { action: 'deny' }
   })
   mainWindow.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown') return
-    if (input.key === 'F11') {
-      event.preventDefault()
-      mainWindow.setFullScreen(!mainWindow.isFullScreen())
-    } else if ((input.control || input.meta) && ['+', '=', '-', '0'].includes(input.key)) {
-      event.preventDefault()
-      const current = mainWindow.webContents.getZoomLevel()
-      mainWindow.webContents.setZoomLevel(input.key === '0' ? 0 : Math.max(-3, Math.min(5, current + (input.key === '-' ? -.5 : .5))))
-    }
+    handleWindowKey(mainWindow, event, input)
   })
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== backend.origin) { event.preventDefault(); openExternal(url) }

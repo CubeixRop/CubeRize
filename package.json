@@ -1,7 +1,7 @@
 {
   "name": "cuberize",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "main": "desktop/main.cjs",
   "scripts": {
@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "desktop": "npm run build && electron .",
     "desktop:smoke": "npm run build && electron . --smoke-test",
-    "desktop:test": "node --test desktop/backend.test.cjs assistant/ipc.test.cjs assistant/server.test.cjs assistant/packaged-mcp.test.cjs",
+    "desktop:test": "node --test desktop/backend.test.cjs desktop/window-shortcuts.test.cjs assistant/ipc.test.cjs assistant/server.test.cjs assistant/packaged-mcp.test.cjs",
     "desktop:package": "npm run build && node desktop/package.cjs"
   },
   "dependencies": {

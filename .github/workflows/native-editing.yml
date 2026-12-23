@@ -1,0 +1,39 @@
+name: Native Windows editing regression
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-editing:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download and verify pinned releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($version in @("0.1.2", "0.1.4")) {
+            $folder = Join-Path $env:RUNNER_TEMP "cuberize-$version"
+            New-Item -ItemType Directory -Path $folder | Out-Null
+            gh release download "v$version" --repo $env:GITHUB_REPOSITORY --pattern CubeRize-Windows-x64.zip --pattern SHA256SUMS.txt --dir $folder
+            if ($LASTEXITCODE -ne 0) { throw "Release download failed" }
+            $zip = Join-Path $folder CubeRize-Windows-x64.zip
+            $line = Get-Content (Join-Path $folder SHA256SUMS.txt) | Where-Object { $_ -match "  CubeRize-Windows-x64.zip$" }
+            if (-not $line -or (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $line.Split(" ")[0]) { throw "Release hash mismatch" }
+            Expand-Archive -LiteralPath $zip -DestinationPath $folder
+            node desktop/native-editing-smoke.cjs (Join-Path $folder CubeRize-win32-x64) "native-editing-$version.json"
+            if ($LASTEXITCODE -ne 0) { throw "Native editing failed for $version" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-editing-results
+          path: native-editing-*.json*
