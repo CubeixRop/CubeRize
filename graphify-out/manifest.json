@@ -522,9 +522,9 @@
     "semantic_hash": ""
   },
   "docs/maintenance-state.md": {
-    "mtime": 1797999451.1303816,
-    "seen": 1798000039.3917272,
-    "ast_hash": "070472c2d6af49c3bdc75f9ec5bbf530",
+    "mtime": 1798033232.886405,
+    "seen": 1798033291.5990536,
+    "ast_hash": "8913eb2474c3e6d0e03d4de612ce0499",
     "semantic_hash": ""
   },
   "docs/regression-review-0.1.3.md": {
@@ -594,21 +594,21 @@
     "semantic_hash": ""
   },
   "docs/regression-review-0.1.5.md": {
-    "mtime": 1798006858.0700684,
-    "seen": 1798007842.3191218,
-    "ast_hash": "f3f0edc8212ae493ec8551c59e3beecf",
+    "mtime": 1798032756.721004,
+    "seen": 1798032816.1880882,
+    "ast_hash": "4be6aab0b5faf1dbc36f2dd77fcd4fdd",
     "semantic_hash": ""
   },
   "docs/release-notes-0.1.5.md": {
-    "mtime": 1798000325.8767216,
-    "seen": 1798003828.8683558,
-    "ast_hash": "03dcf1a13a385cf4416f7e39d64a4169",
+    "mtime": 1798033325.0829568,
+    "seen": 1798033368.3558521,
+    "ast_hash": "667e505f340cc16bceb8a4e04cf91eda",
     "semantic_hash": ""
   },
   "docs/release-validation-0.1.5.md": {
-    "mtime": 1798000325.8742068,
-    "seen": 1798003828.8683558,
-    "ast_hash": "0549ddd1254e2c7a057deca6be932929",
+    "mtime": 1798033325.079425,
+    "seen": 1798033368.3558521,
+    "ast_hash": "3327984212284f3294af7168b32b10b0",
     "semantic_hash": ""
   },
   "package-lock.json": {

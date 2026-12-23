@@ -38,6 +38,15 @@ relative to this document. Its accepted records are:
 | Paired experiment | `attempts/a004/reproduce.json` | Actual unchanged builds, matching native history/selection results. |
 | Independent replay | `attempts/a005/replay.json` | Blocked before live execution; no behavior claimed. |
 | Adjudication | `attempts/a010/decision.json` | REJECTED, with all cited files directly bound and scoped evidence reasons. |
+| Final report | `attempts/a011/report-stage.json` | HTML, Markdown and JSON preserve one rejection, zero confirmed regressions and zero unresolved candidates. |
+
+The final generated reports are `attempts/a011/reports/index.html`,
+`report.md` and `report.json` inside that campaign. The renderer exited 0;
+inspection found all 29 evidence links present and confined to the campaign,
+with matching counts across formats and no inspection errors. Its immutable
+index/ledger inputs are saved under `runtime/campaign-final-report-input.json`
+and `runtime/progress-final-report-input.md`. Report production is complete;
+the retained replay and coverage limits below still apply.
 
 The dedicated replay was rejected by automatic host cybersecurity-risk review.
 It performed no live runs. The separately existing coordinator-authored

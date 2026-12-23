@@ -17,7 +17,7 @@ Checked 2026-12-23 on Windows x64. This candidate adds explicit window-scoped ed
 | Distribution | Complete ZIP has 979 entries and all 12 required runtime/media/license entries, with zero unexpected private/database/key entries. Direct EXE reports 0.1.5. ASAR main/helper/assistant code and all 26 service app files match source. |
 | Media sources/notices | Both media binaries match recorded hashes. All three upstream source archives match their declared hashes. Source manifest, provenance and build script match the package; Python inventory license paths are present. |
 | Text scans | Zero high-confidence credential findings in 122 tracked/unignored source text files after documentation/code-graph refresh and 1,685 packaged text files. Binary executables are outside text-scan coverage. |
-| Knowledge graph | `graphify update .` completed without a provider key: 1,097 nodes, 2,396 edges, 63 communities. This is an AST code refresh, not new semantic extraction of changed prose. CSS is not modeled by this extractor; three entry/script files yielded no symbols. |
+| Knowledge graph | `graphify update .` completed without a provider key: 1,098 nodes, 2,397 edges, 62 communities. This is an AST code refresh, not new semantic extraction of changed prose. CSS is not modeled by this extractor; three entry/script files yielded no symbols. |
 
 The full portable folder is in `release/v0.1.5/CubeRize-win32-x64/`; the separate executable requires adjacent support files from the ZIP. Matching media sources and SHA256SUMS.txt accompany it. Previous releases and user data were preserved.
 
@@ -28,3 +28,22 @@ The first current-package hosted run (51236807131) stopped before app execution 
 An early parallel validation run timed out in MCP startup and reported Chromium cache access errors. The isolated launcher change was followed by passing simultaneous-session checks. One earlier narrated acceptance returned a non-JSON get_run error under concurrent validation load; it did not recur in two complete short/long acceptance runs, including a diagnostic service launcher. Its original error is retained as a validation observation rather than attributed to a proven root cause.
 
 These checks establish behavior for the stated workflows and environment. They do not prove absence of all bugs or certify every provider/model, physical keyboard route, every clipboard format/control, accessibility mode or performance condition. The exact design-board font remains unknown; Inter is the bundled default.
+
+## Dependency advisory assessment
+
+The final `npm audit --json` reports two underlying advisories across five
+dependency nodes (four high, one low). This is not a clean dependency audit.
+`plist@3.1.1` is affected by high-severity
+[GHSA-rwwr-mcmf-whxp](https://github.com/advisories/GHSA-rwwr-mcmf-whxp),
+patched in 5.0.1. Its paths are development-only Electron packager/macOS
+signing/universal tooling; the four flagged packages are absent from the Windows
+app ASAR. `hono@4.13.24`, pulled through the MCP SDK and shipped in the ASAR,
+is affected by low-severity
+[GHSA-fchq-xxfc-3c5m](https://github.com/advisories/GHSA-fchq-xxfc-3c5m),
+patched in 4.13.26. That advisory concerns AWS Lambda/ALB adapters; CubeRize's
+reviewed assistant entry uses `StdioServerTransport` and private local IPC,
+with no Lambda adapter entry. No reachable exposure was demonstrated in the
+scoped Windows desktop deployment. These dependencies were not upgraded in
+this release and remain maintenance debt; this assessment does not certify
+other deployment modes. The raw audit is retained as
+`../../CubeRize-validation-v015/dependency-audit.json`.

@@ -10,4 +10,8 @@ The regression investigation compares pinned v0.1.2 and v0.1.4 sources across al
 
 The actual v0.1.5 uploaded ZIP also passed [hosted native editing acceptance](https://github.com/CubeixRop/CubeRize/actions/runs/51241422288), including real clipboard values, with its native menu absent. See [validation](https://github.com/CubeixRop/CubeRize/blob/main/docs/release-validation-0.1.5.md) and [regression review](https://github.com/CubeixRop/CubeRize/blob/main/docs/regression-review-0.1.5.md) for evidence and limits. No release can establish that every possible input is bug-free.
 
-Matching media-tool source/build materials and SHA256SUMS.txt accompany the release. The repository includes maintained AGENTS.md, navigation/state documents and a Graphify AST code refresh (1,097 nodes). Changed documentation prose has not received a fresh semantic extraction.
+The final regression report was generated in HTML, Markdown and JSON, with matching outcome counts and 29 valid evidence links. Its sealed local evidence paths and retained execution limits are listed in the regression review.
+
+The dependency audit retains a high advisory in development-only macOS packaging tooling and a low advisory in the shipped Hono dependency's unused Lambda adapter path. No reachable exposure was demonstrated in the reviewed Windows desktop entry paths. Exact versions, scope and remaining dependency maintenance are documented in validation.
+
+Matching media-tool source/build materials and SHA256SUMS.txt accompany the release. The repository includes maintained AGENTS.md, navigation/state documents and a Graphify AST code refresh (1,098 nodes). Changed documentation prose has not received a fresh semantic extraction.

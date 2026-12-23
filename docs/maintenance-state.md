@@ -21,6 +21,11 @@ continuing. Historical validation is revision-scoped.
   Independent live replay was blocked by automatic host review. Read-only
   adjudication and coordinator-authored hosted execution remain distinct.
   See `regression-review-0.1.5.md` for exact coverage and evidence limits.
+- Final generated regression reports are in the external campaign's
+  `attempts/a011/reports/` (HTML, Markdown and JSON), with the sealed stage at
+  `attempts/a011/report-stage.json`. Renderer exit 0 and inspection confirm
+  matching counts and 29 existing evidence links. Earlier attempts remain
+  retained; the final report uses frozen index/ledger inputs.
 - Validation: lint/build passed; 74 backend and 19 desktop/MCP tests passed,
   including parallel executable sessions. Packaged Home 23 checks and
   Settings/office 16 checks passed. Native startup/drag/zoom/fullscreen, frozen
@@ -32,6 +37,11 @@ continuing. Historical validation is revision-scoped.
   A transient non-JSON `get_run` error under concurrent validation is retained.
   It did not recur in two complete short/long acceptance runs; its root cause
   was not established. Do not turn that observation into a proven fix.
+- Dependency audit retains two advisories: development-only plist in macOS
+  packaging tools (high) and shipped Hono's unused Lambda adapter path (low).
+  No reachable exposure was demonstrated in the reviewed Windows desktop
+  entry paths; neither dependency was upgraded. See the validation document
+  and external `dependency-audit.json` for exact versions and remaining debt.
 - Home keeps the upper-middle two-card composer, compact style/format/duration
   toolbar, exact seconds input and scrollable gallery. Sidebar is a floating
   rounded card. The window drag region and native controls remain usable.
