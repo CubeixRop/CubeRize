@@ -10,6 +10,20 @@ requirements. The Windows release includes its Python service and media tools;
 extract the complete archive and open `CubeRize.exe`. Source development uses the
 prerequisites below.
 
+## Production engine (source builds)
+
+The React/TypeScript editor calls the local FastAPI service. The service runs
+`cuberize-engine` (Rust) for production planning, review boundaries, scene
+timing, rendering, final file checks and export processing. The native engine
+drives FFmpeg, then examines the MP4 with FFprobe before publication. The
+editor shows the recorded engine version, verified dimensions and actual
+narrated scene count for new renders. Earlier videos keep their saved results.
+
+Python handles provider and assistant handoffs, sampled-frame vision analysis,
+SQLite persistence, scheduling, illustration and OS speech preparation.
+Offline and MCP runs do not require a hosted model. The desktop shell is
+Electron. See [the engine protocol](engine/README.md) for details and tests.
+
 For development or an agent-assisted update, start with [AGENTS.md](AGENTS.md),
 the [current maintenance handoff](docs/maintenance-state.md), and the
 [repository map](docs/repository-map.md). Use the tracked Graphify graph before
@@ -131,12 +145,12 @@ For the native desktop window, backend lifecycle, and Windows packaging, see
 run `npm run desktop` from this folder. The desktop shell starts its own local
 backend and keeps application data in the operating system's app-data folder.
 
-Install Node.js 20.19+ (or 22.12+), Python 3.10+, and FFmpeg, with `ffmpeg`
-available on `PATH`. Optional narration uses Windows System.Speech on Windows
+Install Node.js 22.12+, stable Rust with Cargo, Python 3.12, and FFmpeg, with
+both `ffmpeg` and `ffprobe` available on `PATH`. Optional narration uses Windows System.Speech on Windows
 or eSpeak where installed; otherwise generated scenes contain silence.
 
 ```powershell
-npm install
+npm ci
 npm run build
 cd server
 python -m pip install -r requirements.txt
@@ -156,6 +170,7 @@ Useful checks:
 ```powershell
 npm run lint
 npm run build
+npm run engine:test
 ```
 
 The API documentation is available at `http://127.0.0.1:8000/docs`. Runtime

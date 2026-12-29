@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from .media import _run
+from .engine import invoke
 from .schemas import ExportOptions, Video
 
 
@@ -51,24 +51,21 @@ def create_export(video: Video, options: ExportOptions, media_root: Path) -> tup
         raise ValueError("Invalid export location")
     folder.mkdir(parents=True)
     base = safe_name(options.filename or video.title)
+    if options.shots and re.fullmatch(r"shot-\d+", base, re.IGNORECASE):
+        base = f"{base}-video"
     output = folder / f"{base}.mp4"
     ffmpeg = shutil.which("ffmpeg")
 
-    def transcode(*arguments: str) -> None:
-        if not ffmpeg:
-            raise RuntimeError("FFmpeg is required for this export option.")
-        _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *arguments], lambda: False, timeout=1800)
-
     try:
-        portrait = options.format == "vertical" or video.video_format == "short"
-        if options.resolution == "4k":
-            width, height = (2160, 3840) if portrait else (3840, 2160)
-        else:
-            width, height = (720, 1280) if portrait else (1280, 720)
-        if options.resolution == "native" and (options.format == "original" or video.video_format == "short"):
-            shutil.copyfile(source, output)
-        else:
-            transcode("-i", str(source), "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x18231c,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", str(output))
+        shots = [scene.duration_seconds for scene in video.scenes] if options.shots else []
+        invoke("export", cwd=folder, timeout=1800 * (len(shots) + 2) + 30, job={
+            "source": str(source.resolve()), "format": video.video_format,
+            "ffmpeg": str(Path(ffmpeg).resolve()) if ffmpeg else None,
+            "vertical": options.format == "vertical", "upscale": options.resolution == "4k",
+            "audio": options.audio, "shots": shots,
+        })
+        if output != folder / "output.mp4":
+            (folder / "output.mp4").replace(output)
         files = [output]
         if options.captions:
             captions = folder / f"{base}.srt"
@@ -76,15 +73,9 @@ def create_export(video: Video, options: ExportOptions, media_root: Path) -> tup
             files.append(captions)
         if options.audio:
             audio = folder / f"{base}-narration.wav"
-            transcode("-i", str(source), "-vn", "-c:a", "pcm_s16le", str(audio))
+            (folder / "audio.wav").replace(audio)
             files.append(audio)
-        if options.shots:
-            offset = 0.0
-            for index, scene in enumerate(video.scenes, 1):
-                shot = folder / f"shot-{index:03}.mp4"
-                transcode("-ss", str(offset), "-i", str(output), "-t", str(scene.duration_seconds), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", str(shot))
-                files.append(shot)
-                offset += scene.duration_seconds
+        files.extend(folder / f"shot-{index:03}.mp4" for index in range(1, len(shots) + 1))
         if len(files) == 1:
             return export_id, output
         bundle = folder / f"{base}.zip"

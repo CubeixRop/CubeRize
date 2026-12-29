@@ -11,8 +11,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from . import engine
 from .agents import ChatCompletionClient
-from .schemas import AgentMode, AgentTaskRecord, RunGuidanceMessage, Scene, StageRecord, StageState, Video, WorkflowRun
+from .schemas import AgentMode, AgentTaskRecord, RunGuidanceMessage, Scene, StageState, Video, WorkflowRun
 
 RunLoader = Callable[[str], WorkflowRun | None]
 VideoLoader = Callable[[str], Video | None]
@@ -46,65 +47,10 @@ def _read_json_object(text: str) -> dict:
 
 
 def _normalize_scenes(raw_scenes: list[object], total_seconds: float) -> list[dict]:
-    """Validate scene content and fit positive model-provided weights to target time."""
-    count = len(raw_scenes)
-    if count < max(1, int((total_seconds + 179.999) // 180)):
-        raise ValueError("The Storyboard agent returned too few scenes for the requested duration")
-    normalized: list[dict] = []
-    weights: list[float] = []
-    for index, raw_scene in enumerate(raw_scenes):
-        if not isinstance(raw_scene, dict):
-            raise ValueError("The Storyboard agent returned a scene that is not an object")
-        narration = raw_scene.get("narration")
-        visual = raw_scene.get("visual", "")
-        if not isinstance(narration, str) or not narration.strip() or len(narration) > 8000:
-            raise ValueError("The Storyboard agent returned empty or oversized narration")
-        if not isinstance(visual, str) or len(visual) > 8000:
-            raise ValueError("The Storyboard agent returned an oversized visual description")
-        try:
-            weight = float(raw_scene.get("duration_seconds", 1))
-        except (TypeError, ValueError):
-            weight = 1.0
-        if not 0 < weight < float("inf"):
-            weight = 1.0
-        normalized.append({
-            "id": f"scene-{index + 1:03d}",
-            "narration": narration.strip(),
-            "visual": visual.strip(),
-        })
-        weights.append(weight)
-
-    if total_seconds < count * 0.25 or total_seconds > count * 180:
-        raise ValueError("The Storyboard agent returned a scene count that cannot fit the requested duration")
-
-    durations = [0.0] * count
-    open_indices = set(range(count))
-    remaining = total_seconds
-    while open_indices:
-        weight_sum = sum(weights[index] for index in open_indices)
-        clipped = False
-        for index in tuple(open_indices):
-            proposed = remaining * weights[index] / weight_sum
-            if proposed < 0.25:
-                durations[index] = 0.25
-                remaining -= 0.25
-                open_indices.remove(index)
-                clipped = True
-                break
-            if proposed > 180:
-                durations[index] = 180.0
-                remaining -= 180.0
-                open_indices.remove(index)
-                clipped = True
-                break
-        if not clipped:
-            for index in open_indices:
-                durations[index] = remaining * weights[index] / weight_sum
-            break
-
-    for scene, duration in zip(normalized, durations, strict=True):
-        scene["duration_seconds"] = duration
-    return normalized
+    """Both provider and MCP storyboards use the same native timeline."""
+    if not isinstance(raw_scenes, list) or not 1 <= len(raw_scenes) <= 32:
+        raise ValueError("The Storyboard agent must return between 1 and 32 scenes")
+    return engine.invoke("storyboard", scenes=raw_scenes, seconds=total_seconds)["scenes"]
 
 
 class _AgentTaskPending(Exception):
@@ -156,7 +102,7 @@ class WorkflowManager:
                 return
             stages = [
                 stage.model_copy(update={"state": StageState.STOPPED})
-                if stage.state in {StageState.RUNNING, StageState.QUEUED, StageState.WAITING_REVIEW} else stage
+                if stage.state in {StageState.RUNNING, StageState.QUEUED, StageState.WAITING_REVIEW, StageState.WAITING_AGENT} else stage
                 for stage in run.stages
             ]
             stopped = run.model_copy(update={"state": StageState.STOPPED, "stages": stages})
@@ -320,16 +266,38 @@ class WorkflowManager:
             return updated
 
     def close(self, wait: bool = False) -> None:
+        if not wait:
+            with self._lock:
+                for event in self._events.values():
+                    event.set()
         self.executor.shutdown(wait=wait, cancel_futures=not wait)
 
     def _execute(self, run_id: str, cancelled: threading.Event) -> None:
         try:
-            for index, stage_name in enumerate(STAGES):
+            run = self.load_run(run_id)
+            if run is None or cancelled.is_set() or run.state in {
+                StageState.STOPPED, StageState.FAILED, StageState.COMPLETE, StageState.WAITING_REVIEW,
+            }:
+                return
+            try:
+                plan = engine.invoke(
+                    "plan", review=run.review_mode,
+                    stages=[{"id": stage.id, "state": stage.state} for stage in run.stages],
+                )
+            except (RuntimeError, OSError, ValueError) as exc:
+                self._finish_video(run_id, "failed")
+                with self._lock:
+                    current = self.load_run(run_id)
+                    if current and current.state != StageState.STOPPED and not cancelled.is_set():
+                        self.save_run("run", current.model_copy(update={
+                            "state": StageState.FAILED, "error": str(exc)[:1000],
+                        }))
+                return
+            for step in plan["steps"]:
+                index, stage_name = step["index"], step["stage"]
                 run = self.load_run(run_id)
                 if run is None or run.state == StageState.STOPPED or cancelled.is_set():
                     return
-                if run.stages[index].state == StageState.COMPLETE:
-                    continue
                 self._set_stage(run_id, index, StageState.RUNNING)
                 try:
                     result, artifacts = self._run_stage(stage_name, run_id, cancelled)
@@ -349,21 +317,12 @@ class WorkflowManager:
                     self._set_stage(run_id, index, StageState.FAILED, error=str(exc)[:1000])
                     return
 
-                run = self.load_run(run_id)
-                if run is None or cancelled.is_set() or run.state == StageState.STOPPED:
-                    return
-                should_review = (
-                    run.review_mode == "each_stage"
-                    or (run.review_mode == "key_stages" and stage_name in {"script", "qa"})
-                )
-                if should_review:
-                    self._set_run_state(run_id, StageState.WAITING_REVIEW)
-                    return
-
             run = self.load_run(run_id)
             if run is not None and run.state != StageState.STOPPED and not cancelled.is_set():
-                self._finish_video(run_id, "ready")
-                self._set_run_state(run_id, StageState.COMPLETE)
+                next_state = StageState(plan["on_success"])
+                if next_state == StageState.COMPLETE:
+                    self._finish_video(run_id, "ready")
+                self._set_run_state(run_id, next_state)
         finally:
             # Keep the event for paused runs; clear only terminal ones.
             run = self.load_run(run_id)
@@ -499,29 +458,10 @@ class WorkflowManager:
                     **(mode_settings.model_dump() if mode_settings.effort != "auto" or mode_settings.thinking != "auto" else {}),
                 )
                 raw_scenes = _read_json_object(response).get("scenes")
-                if not isinstance(raw_scenes, list) or not 1 <= len(raw_scenes) <= 32:
-                    raise ValueError("The Storyboard agent must return between 1 and 32 scenes")
                 scenes = _normalize_scenes(raw_scenes, total)
                 return ({"agent": "Storyboard", "mode": "model", "scenes": scenes, "guidance_ids": guidance_ids, "guidance_applied": bool(guidance), "space_instruction_spaces": [item["space"] for item in space_guidance], "space_instructions_applied": bool(space_guidance)}, [])
 
-            chunks = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", script) if part.strip()]
-            if not chunks:
-                chunks = [script.strip()]
-            max_scenes = min(32, max(1, int(total / 0.25)))
-            if len(chunks) > max_scenes:
-                group_size = (len(chunks) + max_scenes - 1) // max_scenes
-                chunks = [" ".join(chunks[i:i + group_size]) for i in range(0, len(chunks), group_size)]
-            if len(chunks) < max(1, int((total + 179.999) // 180)):
-                raise ValueError("Offline mode cannot create enough narration scenes for this duration. Configure a model provider or use a shorter duration.")
-            per_scene = total / len(chunks)
-            scenes = [
-                Scene(
-                    id=f"scene-{i + 1:03d}", narration=chunk,
-                    visual=f"A printed field note on a warm desk, with a paper prop illustrating: {chunk[:180]}",
-                    duration_seconds=per_scene,
-                ).model_dump(mode="json")
-                for i, chunk in enumerate(chunks)
-            ]
+            scenes = engine.invoke("offline", script=script, seconds=total)["scenes"]
             return ({
                 "agent": "Storyboard",
                 "mode": "offline",
@@ -597,6 +537,10 @@ class WorkflowManager:
                 "width": rendered["width"],
                 "height": rendered["height"],
                 "audio_mode": rendered["audio_mode"],
+                **{key: rendered[key] for key in (
+                    "engine", "engine_version", "scene_count", "voiced_scenes", "workers",
+                    "video_codec", "audio_codec", "verified", "audio_warning",
+                ) if key in rendered},
                 "space_instructions_applied": False,
                 "unsupported_space_instruction_spaces": unsupported_space_guidance,
                 "file_url": f"/api/videos/{video.id}/file",
@@ -604,11 +548,8 @@ class WorkflowManager:
             }, [f"/api/videos/{video.id}/file", f"/api/videos/{video.id}/thumbnail"])
 
         if name == "qa":
-            assembly = prior.get("assembly", {})
-            output = self.media_root / video.id / str(assembly.get("filename", "video.mp4"))
-            if not output.is_file() or output.stat().st_size < 1024:
-                raise RuntimeError("The rendered MP4 is missing or incomplete")
-            return ({"passed": True, "file_bytes": output.stat().st_size, "checks": ["file_exists", "non_empty"], "space_instructions_applied": False, "unsupported_space_instruction_spaces": unsupported_space_guidance}, [])
+            checks = engine.invoke("qa", cwd=self.media_root / video.id)
+            return ({**checks, "space_instructions_applied": False, "unsupported_space_instruction_spaces": unsupported_space_guidance}, [])
 
         raise RuntimeError(f"Unknown workflow stage: {name}")
 
@@ -661,11 +602,7 @@ class WorkflowManager:
             if video is None or (run and run.state == StageState.STOPPED) or (event and event.is_set()):
                 return
             updates: dict = {}
-            if name == "storyboard":
-                from .schemas import Scene
-                updates["scenes"] = [Scene.model_validate(scene) for scene in result.get("scenes", [])]
-            elif name == "visuals":
-                from .schemas import Scene
+            if name in {"storyboard", "visuals"}:
                 updates["scenes"] = [Scene.model_validate(scene) for scene in result.get("scenes", [])]
             elif name == "assembly":
                 updates.update({

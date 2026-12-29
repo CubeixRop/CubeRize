@@ -6,7 +6,9 @@
   "main": "desktop/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "engine:build": "node desktop/engine.cjs build",
+    "engine:test": "node desktop/engine.cjs test",
+    "build": "npm run engine:build && tsc -b && vite build",
     "lint": "oxlint src vite.config.ts",
     "preview": "vite preview",
     "desktop": "npm run build && electron .",

@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field
 
 from .agents import AgentProviderError, ChatCompletionClient, active_config
+from .engine import tool_environment
 
 MAX_FILE_BYTES = 150 * 1024 * 1024
 MAX_TOTAL_SECONDS = 30 * 60
@@ -87,7 +88,7 @@ def _tool(args: list[str], *, timeout: int = 30) -> bytes:
     try:
         result = subprocess.run(
             args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            timeout=timeout, check=True,
+            timeout=timeout, check=True, env=tool_environment(),
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
         return result.stdout

@@ -7,7 +7,9 @@ development; a browser tab is not required for desktop use.
 
 ## Launch from source
 
-Install Node.js 20.19 or newer (or 22.12+), Python 3.10 or newer, and FFmpeg.
+Install Node.js 22.12+, Python 3.12, stable Rust with Cargo, FFmpeg and FFprobe.
+On Windows x64 install the Visual Studio C++ build tools or the Rust GNU
+toolchain (`rustup toolchain install stable-x86_64-pc-windows-gnu`).
 In the repository root, run:
 
 ```powershell
@@ -16,7 +18,7 @@ npm ci
 npm run desktop
 ```
 
-`desktop` builds the UI and starts the native app. A Python virtual environment
+`desktop` builds the Rust engine and UI and starts the native app. A Python virtual environment
 in `server/.venv` or `.venv` is detected automatically. Otherwise Python is found
 on `PATH`. Set `CUBERIZE_PYTHON` to a Python executable path to select another
 installation; do not include command arguments in that variable.
@@ -76,7 +78,7 @@ sizes; the office inspector scrolls below the room when space is narrow.
 
 ## Build an executable folder
 
-Windows x64 packaging requires Node.js/npm, Python 3.12, the `uv` build tool,
+Windows x64 packaging requires Node.js/npm, Rust/Cargo, Python 3.12, the `uv` build tool,
 and FFmpeg build inputs on the build machine. The checked-in
 `runtime-requirements.txt` pins and hashes the Python build dependencies.
 
@@ -107,7 +109,7 @@ clipboard. Keep that guard intact. Its short-lived workflow token needs push
 access to download draft releases; no personal token is supplied to the runner.
 
 On Windows x64, keep the whole folder together and launch `CubeRize.exe`. The
-package includes Electron/Node.js, the interface, a frozen Python service with
+package includes Electron/Node.js, the interface, `resources/server/runtime/cuberize-engine.exe`, a frozen Python service with
 its dependencies, and private `ffmpeg.exe`/`ffprobe.exe` tools. End users do not
 install Python, Node.js, or FFmpeg separately. Windows' optional speech voices
 remain operating-system features; rendering can use silence when unavailable.

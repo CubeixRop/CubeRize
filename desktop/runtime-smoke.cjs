@@ -8,6 +8,7 @@ const { startBackend } = require('./backend.cjs')
 async function main() {
   const serverDirectory = resolve(process.argv[2] || 'artifacts/runtime-smoke/server')
   assert.ok(existsSync(join(serverDirectory, 'runtime', 'CubeRizeService.exe')), 'A built frozen service is required; this smoke never falls back to source Python.')
+  assert.ok(existsSync(join(serverDirectory, 'runtime', 'cuberize-engine.exe')), 'The Rust engine must be bundled beside the service.')
   assert.ok(existsSync(join(serverDirectory, 'runtime', '_internal', 'app', 'narrate.ps1')), 'The frozen service must contain its Windows narration helper.')
   const directory = await mkdtemp(join(tmpdir(), 'cuberize-frozen-smoke-'))
   const windows = process.env.SystemRoot || 'C:\\Windows'
@@ -23,6 +24,7 @@ async function main() {
     assert.equal(basename(service.child.spawnfile), 'CubeRizeService.exe')
     assert.equal(service.health.capabilities.ffmpeg, true)
     assert.equal(service.health.capabilities.ffprobe, true)
+    assert.equal(service.health.capabilities.engine.name, 'rust')
     const ui = await fetch(service.origin)
     assert.equal(ui.status, 200)
     assert.match(await ui.text(), /CubeRize/i)
@@ -48,6 +50,9 @@ async function main() {
       await new Promise(resolveWait => setTimeout(resolveWait, 250))
     } while (Date.now() < deadline)
     assert.equal(run.state, 'complete', 'Frozen render must complete with private tools and no development runtimes in PATH.')
+    const assembly = run.stages.find(stage => stage.id === 'assembly').result
+    assert.equal(assembly.engine, 'rust')
+    assert.equal(assembly.verified, true)
     const boot = await (await fetch(service.origin + '/api/bootstrap')).json()
     const video = boot.videos.find(item => item.id === started.video_id)
     const rendered = await fetch(service.origin + video.output_url)
@@ -58,7 +63,8 @@ async function main() {
     assert.equal(download.status, 200)
     assert.ok((await download.arrayBuffer()).byteLength > 1024)
     const report = {
-      service: 'CubeRizeService.exe', external_runtimes_in_path: false,
+      service: 'CubeRizeService.exe', external_runtimes_in_path: false, engine: assembly.engine,
+      engine_version: assembly.engine_version, media_verified: assembly.verified,
       frontend_served: true, ffmpeg: true, ffprobe: true, timezone: 'Asia/Riyadh',
       workflow: run.state, rendered_mp4: true, exported_audio_captions_shots: true,
       checked_at: new Date().toISOString(),

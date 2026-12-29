@@ -13,7 +13,6 @@ import os
 import shutil
 import subprocess
 import tempfile
-import textwrap
 import time
 import wave
 from functools import lru_cache
@@ -22,9 +21,7 @@ from typing import Callable
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-
-class RenderCancelled(RuntimeError):
-    """Raised when a render was stopped before publishing a finished output."""
+from .engine import RenderCancelled, info, invoke, tool_environment
 
 
 def _check_cancelled(cancelled: Callable[[], bool]) -> None:
@@ -42,7 +39,7 @@ def _run(
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(
             args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=errors, creationflags=flags,
+            stderr=errors, creationflags=flags, env=tool_environment(),
         )
         start = time.monotonic()
         try:
@@ -75,6 +72,7 @@ def capabilities() -> dict:
     windows_tts = os.name == "nt" and bool(shutil.which("powershell.exe"))
     espeak = bool(shutil.which("espeak-ng") or shutil.which("espeak"))
     return {
+        "engine": info(),
         "ffmpeg": bool(shutil.which("ffmpeg")),
         "ffprobe": bool(shutil.which("ffprobe")),
         "tts": windows_tts or espeak,
@@ -235,16 +233,6 @@ def _narrate(text: str, target: Path, cancelled: Callable[[], bool]) -> bool:
         return False
 
 
-def _atempo(rate: float) -> str:
-    filters: list[str] = []
-    while rate > 2:
-        filters.append("atempo=2")
-        rate /= 2
-    if rate > 1.001:
-        filters.append(f"atempo={rate:.6f}")
-    return ",".join(filters)
-
-
 def render_video(
     scenes: list[dict], output_dir: Path, video_format: str,
     cancelled: Callable[[], bool],
@@ -257,8 +245,9 @@ def render_video(
     """
     _check_cancelled(cancelled)
     ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise RuntimeError("FFmpeg is required for local video rendering. Install it and restart CubeRize.")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        raise RuntimeError("FFmpeg and FFprobe are required for local video rendering.")
     if video_format not in {"short", "long"}:
         raise ValueError("video_format must be 'short' or 'long'")
     if not scenes or len(scenes) > 300:
@@ -277,65 +266,39 @@ def render_video(
     if sum(scene["duration_seconds"] for scene in prepared) > 3600:
         raise ValueError("A local render may not exceed one hour")
     size = (720, 1280) if video_format == "short" else (1280, 720)
-    width, height = size
     output_dir = Path(output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    voiced = 0
     with tempfile.TemporaryDirectory(prefix=".render-", dir=output_dir) as work:
         workspace = Path(work)
-        segments: list[str] = []
+        speech_seconds: list[float | None] = []
         for index, scene in enumerate(prepared):
             _check_cancelled(cancelled)
             frame = workspace / f"scene-{index:04d}.png"
             speech = workspace / f"speech-{index:04d}.wav"
-            segment = workspace / f"segment-{index:04d}.mp4"
-            duration = scene["duration_seconds"]
             _scene_image(scene, index, size, frame)
-            narration_available = _narrate(scene["narration"], speech, cancelled)
-            voiced += int(narration_available)
-            args = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-loop", "1", "-framerate", "24", "-i", str(frame)]
-            audio_filter = "apad"
-            if narration_available:
-                args += ["-i", str(speech)]
+            if _narrate(scene["narration"], speech, cancelled):
                 with wave.open(str(speech), "rb") as audio:
-                    speech_duration = audio.getnframes() / audio.getframerate()
-                tempo = _atempo(speech_duration / duration)
-                audio_filter = f"{tempo},apad" if tempo else "apad"
+                    speech_seconds.append(audio.getnframes() / audio.getframerate())
             else:
-                args += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
-            # A small slow push-in gives illustrated objects restrained camera motion.
-            vf = f"zoompan=z='min(pzoom+0.00012,1.04)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=24,format=yuv420p"
-            args += [
-                "-map", "0:v:0", "-map", "1:a:0", "-vf", vf,
-                "-af", audio_filter, "-t", f"{duration:.6f}", "-c:v", "libx264",
-                "-preset", "veryfast", "-crf", "23", "-threads", "2", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k",
-                "-movflags", "+faststart", str(segment),
-            ]
-            _run(args, cancelled, timeout=max(120, duration*4))
-            segments.append(segment.name)
-        _check_cancelled(cancelled)
-        (workspace / "concat.txt").write_text("".join(f"file '{name}'\n" for name in segments), encoding="utf-8")
-        staged = workspace / "video.mp4"
-        _run([
-            ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "concat",
-            "-safe", "1", "-i", "concat.txt", "-c", "copy", "-movflags", "+faststart", str(staged),
-        ], cancelled, timeout=180, cwd=workspace)
-        _check_cancelled(cancelled)
-        thumbnail = workspace / "thumbnail.png"
-        shutil.copyfile(workspace / "scene-0000.png", thumbnail)
-        metadata = {
+                speech_seconds.append(None)
+        seconds = [scene["duration_seconds"] for scene in prepared]
+        metadata = invoke(
+            "render", cwd=workspace, cancelled=cancelled,
+            timeout=660 + sum(max(120, length * 4) for length in seconds),
+            job={
+                "ffmpeg": str(Path(ffmpeg).resolve()), "ffprobe": str(Path(ffprobe).resolve()),
+                "format": video_format, "seconds": seconds, "speech_seconds": speech_seconds,
+            },
+        )
+        metadata.update({
             "output_path": str(output_dir / "video.mp4"),
             "thumbnail_path": str(output_dir / "thumbnail.png"),
-            "duration_seconds": sum(scene["duration_seconds"] for scene in prepared),
-            "audio_mode": "narration" if voiced == len(prepared) else "silent",
-            "voiced_scenes": voiced,
-            "scene_count": len(prepared),
-            "width": width, "height": height,
-        }
-        # The caller can present a warning if narration was only partly available.
-        metadata["audio_warning"] = None if voiced == len(prepared) else "System narration was unavailable for one or more scenes; those scenes contain silence."
-        os.replace(staged, output_dir / "video.mp4")
-        os.replace(thumbnail, output_dir / "thumbnail.png")
-        (output_dir / "render.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+            "audio_warning": None if metadata["voiced_scenes"] == len(prepared) else
+                "System narration was unavailable for one or more scenes; those scenes contain silence.",
+        })
+        (workspace / "render.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+        _check_cancelled(cancelled)
+        os.replace(workspace / "video.mp4", output_dir / "video.mp4")
+        os.replace(workspace / "scene-0000.png", output_dir / "thumbnail.png")
+        os.replace(workspace / "render.json", output_dir / "render.json")
     return metadata

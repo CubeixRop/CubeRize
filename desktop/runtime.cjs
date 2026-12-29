@@ -4,6 +4,7 @@ const { existsSync } = require('node:fs')
 const { join, resolve, dirname, basename } = require('node:path')
 const { createHash } = require('node:crypto')
 const { backendEnvironment } = require('./backend.cjs')
+const { packageEngine } = require('./engine.cjs')
 
 function run(command, args, options = {}) {
   return new Promise((resolveResult, reject) => {
@@ -43,6 +44,7 @@ async function buildRuntime(root, serverDirectory) {
     '--collect-submodules', 'uvicorn', '--collect-data', 'tzdata', join(__dirname, 'service.py'),
   ], { cwd: root, env: environment })
   await cp(join(dist, 'CubeRizeService'), join(serverDirectory, 'runtime'), { recursive: true })
+  await packageEngine(serverDirectory)
   const notices = join(serverDirectory, 'notices', 'python')
   await run(python, [join(__dirname, 'runtime-notices.py'), notices], { env: environment })
   await cp(join(__dirname, 'RUNTIME-NOTICES.md'), join(serverDirectory, 'notices', 'RUNTIME-NOTICES.md'))

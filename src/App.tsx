@@ -316,6 +316,8 @@ function App() {
     })
   }
   const editorRun = editorVideo ? runs.find(run => run.id === editorVideo.runId) : selectedRun
+  const assembly = editorRun?.stages.find(stage => stage.id === 'assembly' && stage.state === 'complete')?.result
+  const runError = editorRun?.error || editorRun?.stages.find(stage => stage.state === 'failed')?.error
   const canGuideRun = Boolean(editorRun && ['queued', 'running', 'waiting_review', 'waiting_agent'].includes(editorRun.state) && editorRun.stages.some(stage => ['script', 'storyboard', 'visuals'].includes(stage.id) && stage.state === 'queued'))
 
   async function openRoutine(routine: Routine) {
@@ -476,7 +478,15 @@ function App() {
                 </div>
                 {(editorVideo.status !== 'Ready' || isFineTuning) && <div className="process-tabs"><button className="active-process">{isFineTuning ? 'Fine-tune scenes' : 'Script & scenes'}</button>{isFineTuning ? <button className="text-link playback-back" onClick={() => setFineTuneVideoId('')}>Back to playback <Icon name="chevron" size={13}/></button> : <span className="process-ready"><i/> {editorRun?.state.replace('_', ' ') ?? editorVideo.status}</span>}</div>}
                 {editorRun?.state === 'waiting_review' && <div className="approval-panel"><b>Review checkpoint</b><p>Review the current stage output in the agent panel, then continue the workflow.</p><button className="primary-button" onClick={() => void approveRun(editorRun.id)}>Approve and continue <Icon name="chevron" size={14}/></button></div>}
-                {editorRun?.error && <div className="api-alert" role="alert">{editorRun.error}</div>}
+                {runError && <div className="api-alert" role="alert">{runError}</div>}
+                {assembly?.engine === 'rust' && assembly.verified === true && (
+                  <p className="render-facts">
+                    <span>Rust {assembly.engine_version} · FFmpeg</span>
+                    <span>{assembly.width} × {assembly.height} verified</span>
+                    <span>Narration: {assembly.voiced_scenes}/{assembly.scene_count} scenes</span>
+                  </p>
+                )}
+                {assembly?.audio_warning && <p className="render-facts" role="status">{assembly.audio_warning}</p>}
                 {(editorVideo.status !== 'Ready' || isFineTuning) && <div className="script-card" id="scene-plan"><div className="script-card-head"><div><b>Editable scene plan</b><small>The narration is your supplied text, divided into render scenes.</small></div><button className="text-link" onClick={() => void saveScenes()} disabled={!sceneDrafts.length || ['Building', 'Waiting review'].includes(editorVideo.status)}>Save changes</button></div>
                   {sceneDrafts.length ? sceneDrafts.map((scene, index) => <div className="scene-editor" key={scene.id}><div className="scene-row"><span>{String(index + 1).padStart(2, '0')}</span><div><b>Scene {index + 1}</b><small>{scene.duration_seconds.toFixed(1)} seconds</small></div><span className="scene-state">{editorRun?.stages.find(stage => stage.id === 'storyboard')?.state ?? 'queued'}</span></div><label className="field-label">Narration<textarea rows={2} disabled={['Building', 'Waiting review'].includes(editorVideo.status)} value={sceneDrafts[index]?.narration ?? ''} onChange={event => updateSceneDrafts(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, narration: event.target.value } : item))}/></label><label className="field-label">Visual description<textarea rows={2} disabled={['Building', 'Waiting review'].includes(editorVideo.status)} value={sceneDrafts[index]?.visual ?? ''} onChange={event => updateSceneDrafts(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, visual: event.target.value } : item))}/></label></div>) : <p>{editorVideo.status === 'Building' ? 'The script and storyboard stages are preparing scenes…' : editorVideo.prompt}</p>}
                   {isFineTuning && <div className="scene-apply-actions"><p>Apply your edits to render a new preview.</p><button className="primary-button" disabled={busy || !sceneDrafts.length} onClick={() => void rebuildVideo(true)}><Icon name="repeat" size={14}/>{busy ? 'Starting…' : 'Apply edits & rebuild'}</button></div>}
@@ -568,7 +578,9 @@ function NavButton({ active, icon, label, badge, onClick }: { active: boolean; i
 function ModeTab({ selected, icon, label, onClick }: { selected: boolean; icon: string; label: string; onClick: () => void }) { return <button type="button" role="tab" aria-selected={selected} className={`mode-tab ${selected ? 'mode-active' : ''}`} onClick={onClick}><Icon name={icon} size={16}/>{label}</button> }
 function AgentSetupPage({ capabilities, provider, run, onBack }: { capabilities: Bootstrap['capabilities']; provider: AgentProviderStatus; run?: WorkflowRun | null; onBack: () => void }) {
   const ttsEngine = typeof capabilities.tts_engine === 'string' ? capabilities.tts_engine : null
-  const renderer = typeof capabilities.renderer === 'string' ? capabilities.renderer : 'local storyboard renderer'
+  const renderer = capabilities.engine?.name === 'rust'
+    ? `Rust engine ${capabilities.engine.version}`
+    : 'Local storyboard renderer'
   const assistantRun = run?.agent_mode === 'assistant'
   const modelDescription = assistantRun
     ? 'The connected assistant authors Script Writer, Storyboard, and Visual Director through the local bridge. No built-in provider URL is needed.'
@@ -578,7 +590,7 @@ function AgentSetupPage({ capabilities, provider, run, onBack }: { capabilities:
   const activeStages = run?.stages ?? []
   return <section className="library-screen agent-setup-screen">
     <div className="page-heading agent-setup-heading"><div><span className="eyebrow">PRODUCTION WORKFLOW</span><h1>Six agents, one video.</h1><p>Follow the real stage order, see what each stage receives, and inspect any available handoff output.</p></div><button className="quiet-button" onClick={onBack}>Back to create</button></div>
-    <div className="agent-provider-card"><div><div><p>{modelDescription}</p></div></div><div className="agent-runtime-facts"><span>{renderer}</span><span>{capabilities.ffmpeg === true ? 'FFmpeg ready' : 'FFmpeg unavailable'}</span><span>{capabilities.tts === true ? `System speech · ${ttsEngine ?? 'available'}` : 'No system speech detected · silent audio fallback'}</span></div></div>
+    <div className="agent-provider-card"><div><div><p>{modelDescription}</p></div></div><div className="agent-runtime-facts"><span>{renderer}</span><span>{capabilities.ffmpeg && capabilities.ffprobe ? 'FFmpeg ready' : 'FFmpeg or FFprobe unavailable'}</span><span>{capabilities.tts === true ? `System speech · ${ttsEngine ?? 'available'}` : 'No system speech detected · silent audio fallback'}</span></div></div>
     {run && <div className="agent-current-run"><b>Current run:</b> {run.title} <span className="agent-run-state">{run.state.replace('_', ' ')}</span></div>}
     <div className="agent-pipeline" aria-label="Agent stage sequence">{agentRoles.map((agent, index) => {
       const stage = activeStages.find(item => item.id === agent.id)

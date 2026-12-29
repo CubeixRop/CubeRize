@@ -50,7 +50,7 @@ async function build() {
         await cp(join(root, 'node_modules', ...name.split('/'), file), join(licenses, `${name.replaceAll('/', '-')}.txt`))
       }
     }
-    process.stdout.write(`CubeRize desktop package created in ${outputDirectory} with its private Python service and FFmpeg tools.\n`)
+    process.stdout.write(`CubeRize desktop package created in ${outputDirectory} with its Rust engine, Python service and FFmpeg tools.\n`)
   } finally {
     if (dirname(resolve(staging)) !== resolve(tmpdir()) || !basename(staging).startsWith('cuberize-desktop-')) {
       throw new Error('Unexpected desktop staging path; cleanup was skipped.')

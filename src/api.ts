@@ -86,7 +86,16 @@ export type Stage = {
   id: string
   state: StageState
   artifact_refs: string[]
-  result: Record<string, unknown>
+  result: Record<string, unknown> & {
+    engine?: 'rust'
+    engine_version?: string
+    verified?: boolean
+    width?: number
+    height?: number
+    voiced_scenes?: number
+    scene_count?: number
+    audio_warning?: string | null
+  }
   error?: string | null
   assistant_identity?: 'codex' | 'other' | null
 }
@@ -110,7 +119,13 @@ export type Bootstrap = {
   routines: Routine[]
   videos: Video[]
   runs: WorkflowRun[]
-  capabilities: { ffmpeg?: boolean; ffprobe?: boolean; tts?: boolean; [key: string]: unknown }
+  capabilities: {
+    engine?: { name: 'rust'; version: string; stages: string[] }
+    ffmpeg?: boolean
+    ffprobe?: boolean
+    tts?: boolean
+    [key: string]: unknown
+  }
 }
 
 export class ApiError extends Error {

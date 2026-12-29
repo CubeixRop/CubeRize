@@ -29,13 +29,16 @@ current code and actual tests establish behavior.
 
 | Paths | Responsibility |
 | --- | --- |
+| `engine/src/main.rs`, `engine/src/workflow.rs`, `engine/src/media.rs` | Private JSON protocol, checkpoint planning, offline/weighted scene timing, bounded FFmpeg assembly and export, FFprobe verification and file QA. |
+| `engine/Cargo.toml`, `engine/Cargo.lock`, `engine/README.md` | Native crate, pinned dependency tree, protocol and integration checks. |
+| `server/app/engine.py` | Source/frozen executable resolution, protocol checks, filtered process environment, timeout and cancellation. |
 | `server/app/__init__.py`, `main.py` | FastAPI composition, SQLite records, skills/styles, routine/run/video APIs, review/stop/rebuild/files. |
 | `server/app/schemas.py` | Strict request and persisted-record contracts, snapshots, spaces/modes, handoffs and exports. |
 | `server/app/workflow.py` | Background persisted production, six stages, approval/cancel, assistant tasks, guidance, immutable snapshots and completion ordering. |
 | `server/app/agents.py` | Optional OpenAI-compatible/Anthropic clients, safe provider setup, model discovery and effort/thinking contracts. |
 | `server/app/routine_scheduler.py` | App-open scheduling, timezone handling, bounded missed-run catch-up. |
-| `server/app/media.py`, `narrate.ps1` | Pillow illustrations, Windows/eSpeak narration, FFmpeg assembly, thumbnails and cancellation. |
-| `server/app/exports.py` | MP4, vertical/upscaled export, captions, audio, shots and output containment. |
+| `server/app/media.py`, `narrate.ps1` | Pillow illustrations, Windows/eSpeak narration, native render invocation and output publication. |
+| `server/app/exports.py` | Native export invocation, captions, bundles and output containment. |
 | `server/app/analysis.py`, `analysis_api.py` | Bounded untrusted reference ingestion, metadata/three-frame inspection, optional vision, ownership/quota and safe remote fetching. |
 | `server/app/appearance_api.py` | Strict, non-secret preferences persisted independently of the desktop origin. |
 | `server/requirements.txt`, `server/README.md` | Source runtime dependencies and API startup. `httpx` is additionally needed for tests. |
@@ -50,6 +53,7 @@ current code and actual tests establish behavior.
 | `desktop/window-shortcuts.cjs`, `window-shortcuts.test.cjs` | Window-scoped native edit, fullscreen and bounded zoom accelerators with no application menu; modifier and dispatch tests. |
 | `desktop/backend.cjs`, `service.py` | Dynamic loopback service, filtered environment, frozen/Python fallback, health, IPC and child cleanup. |
 | `desktop/package.cjs`, `runtime.cjs` | Temporary staging, Electron packaging, isolated hashed Python/PyInstaller build and bundled tools. Windows x64 is the packaged target. |
+| `desktop/engine.cjs` | Locked native build/test entry point, Windows toolchain selection, binary and dependency license staging. |
 | `desktop/build-requirements.in`, `runtime-requirements.txt` | Build input and hashed frozen-runtime dependency lock. |
 | `desktop/build-media-tools.sh` | Reproducible media cross-build from verified source hashes. |
 | `desktop/runtime-notices.py`, `RUNTIME-NOTICES.md`, `WINDOWS-README.txt`, `README.md` | License inventory, distribution obligations, shipped and developer instructions. |
@@ -61,6 +65,7 @@ current code and actual tests establish behavior.
 | Paths | Responsibility |
 | --- | --- |
 | `server/tests/test_workflow.py` | Persistence, snapshots, workflow/review/assistant stages, ideas and scheduler integration. |
+| `server/tests/test_engine.py` | Real Rust engine and FFmpeg integration, including timed scenes, cancellation and rebuild. |
 | `test_agent_provider.py`, `test_agent_modes.py`, `test_run_guidance.py` in `server/tests/` | Provider safety/contracts, modes, per-role guidance and client display identity. |
 | `test_portable_styles.py`, `test_routine_scheduler.py` in `server/tests/` | Creator/file-sharing/atomic import and schedule/timezone contracts. |
 | `test_analysis.py`, `test_exports.py`, `test_appearance_preferences.py` in `server/tests/` | Reference limits/safety, actual media export when tools exist, preferences. |

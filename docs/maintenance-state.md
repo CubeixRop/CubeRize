@@ -1,5 +1,29 @@
 # Current maintenance handoff
 
+## Native production engine — local development, 2026-12-29
+
+Source is based on v0.1.5; the public release below predates the native engine.
+Run `npm ci` and `npm run build` before starting the API. `npm run engine:build`
+rebuilds Rust alone. See `engine/README.md` for prerequisites and protocol.
+The service requires the engine on startup. The packaged service locates it
+beside its executable. Keep the private server runtime and notices together.
+
+Verification on Windows x64 (generated files ignored by Git):
+
+- `artifacts/engine-validation/rust.log`, `backend.log`, `desktop.log`: Rust,
+  Python integration and desktop/MCP suites passed. The Windows DB handle
+  cleanup failure was addressed by closing connections after transactions.
+  The local provider redirect test uses NO_PROXY for loopback.
+- `release/rust-engine-verified/CubeRize-win32-x64/`: local developer build;
+  native `--smoke-test` passed. `artifacts/runtime-smoke/report.json` verifies
+  frozen startup, offline render and export with a system-only PATH.
+- `artifacts/engine-validation/integration.json` and `letters.mp4`: packaged
+  Python service against a local HTTP fixture, Rust timing and media pipeline,
+  independent FFprobe checks and three vision JPEGs. Hosted models and other
+  platforms were not exercised. No new public release was published.
+
+## Previous release handoff
+
 Updated 2026-12-23 for v0.1.5. Read `AGENTS.md`, `README.md`, this file and
 `repository-map.md`; inspect Git status, HEAD and current package version before
 continuing. Historical validation is revision-scoped.

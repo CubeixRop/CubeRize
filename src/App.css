@@ -705,3 +705,13 @@ select:focus-visible { outline: 2px solid #73d59b; outline-offset: 2px; }
 }
 .app-shell .right-rail :is(.text-link, .update-inline), .app-shell .sidebar-tip > button { min-height: 24px; }
 :root[data-theme='light'] .app-shell .duration-field { color: #5b7462; }
+.preview-workspace .render-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+:root[data-theme='light'] .render-facts { color: #425c4d; }

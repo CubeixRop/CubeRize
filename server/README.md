@@ -5,10 +5,12 @@ reviewable production runs. It serves generated MP4 files from local storage.
 
 ## Run locally
 
-From this directory, create a virtual environment, install `requirements.txt`,
+First run `npm run engine:build` from the repository root with stable Rust and
+Cargo installed. `npm run build` also builds the engine and the TypeScript UI.
+From this directory, create a Python 3.12 virtual environment, install `requirements.txt`,
 then run `uvicorn app.main:app --reload`. The API docs are at `/docs`.
 
-FFmpeg must be available on `PATH` for MP4 rendering. Narration uses Windows
+FFmpeg and FFprobe must be available on `PATH` for MP4 rendering. Narration uses Windows
 System.Speech on Windows or eSpeak when installed; without either, the output
 contains silence. The frontend is developed with Vite from the repository root.
 

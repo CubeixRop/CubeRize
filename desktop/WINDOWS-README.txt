@@ -2,8 +2,8 @@ CubeRize 0.1.5 - Windows x64
 
 Extract the entire archive, then open CubeRize.exe.
 Keep resources/ and all other supplied files beside the executable.
-The package includes its private Python service and FFmpeg/ffprobe tools.
-You do not need a separate Python, Node.js, or FFmpeg installation to run it.
+The package includes the Rust production engine, private Python service and
+FFmpeg/ffprobe tools. No separate developer runtimes are needed to run it.
 This is a portable application folder, not an installer.
 
 Your data stays in your Windows account's application-data folder, normally

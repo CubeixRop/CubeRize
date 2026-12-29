@@ -5,6 +5,9 @@ runtime components retain their upstream licenses.
 
 - Electron includes Chromium and Node.js. Its `LICENSE` and `LICENSES.chromium.html`
   accompany the desktop executable.
+- The native `server/runtime/cuberize-engine.exe` is built from the MIT-licensed
+  `engine/` crate. `rust/inventory.json` lists pinned dependencies, versions and
+  accompanying license texts. Keep the complete `rust/` notices directory.
 - The Python service is frozen with PyInstaller. `python/PYTHON-LICENSE.txt` is
   Python's license, and `python/inventory.json` records the isolated build's
   dependency versions, project links, and collected license paths. It also lists

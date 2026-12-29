@@ -7,10 +7,10 @@ import os
 import sqlite3
 import threading
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Any, Iterator, Literal, TypeVar
 
 from fastapi import FastAPI, Header, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -46,6 +46,7 @@ from .schemas import (
     WorkflowStart,
 )
 from .routine_scheduler import DueRoutine, RoutineScheduler
+from . import engine
 from .analysis import AnalysisAsset, VideoAnalysis
 from .analysis_api import create_analysis_router
 from .appearance_api import create_appearance_router
@@ -72,17 +73,19 @@ def _db_path() -> Path:
     return Path(configured) if configured else Path(__file__).resolve().parents[1] / "cuberize.db"
 
 
-def _connect() -> sqlite3.Connection:
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    """Commit or roll back before releasing the handle, including on Windows."""
     path = _db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=15)
-    conn.execute("PRAGMA busy_timeout=15000")
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS records ("
-        "kind TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, "
-        "PRIMARY KEY (kind, id))"
-    )
-    return conn
+    with closing(sqlite3.connect(path, timeout=15)) as conn, conn:
+        conn.execute("PRAGMA busy_timeout=15000")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS records ("
+            "kind TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, "
+            "PRIMARY KEY (kind, id))"
+        )
+        yield conn
 
 
 def _as_data(value: Any) -> dict[str, Any]:
@@ -149,7 +152,8 @@ def _actor_style(style: Style, actor_id: str) -> Style:
 
 def _initialize() -> None:
     """Create local storage without preloading or changing the user's catalog."""
-    _connect().close()
+    with _connect():
+        pass
 
 
 def _recover_interrupted() -> None:
@@ -181,6 +185,8 @@ def _capabilities() -> dict[str, Any]:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global _workflow, _routine_scheduler
+    if engine.info()["stages"] != list(STAGES):
+        raise RuntimeError("The installed CubeRize engine has an incompatible stage sequence.")
     _initialize()
     _recover_interrupted()
     _workflow = WorkflowManager(
