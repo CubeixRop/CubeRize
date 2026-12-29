@@ -92,13 +92,13 @@ When an older package is running, use a separate output directory to avoid
 Windows file locks and keep that release intact:
 
 ```powershell
-$env:CUBERIZE_PACKAGE_OUT = Join-Path (Get-Location) 'release/v0.1.5'
+$env:CUBERIZE_PACKAGE_OUT = Join-Path (Get-Location) 'release/v0.1.6'
 npm run desktop:package
 npm run desktop:test
 ```
 
 Both packaging and the packaged MCP test honor `CUBERIZE_PACKAGE_OUT`. In this
-example the app is in `release/v0.1.5/CubeRize-win32-x64/`; use that path for
+example the app is in `release/v0.1.6/CubeRize-win32-x64/`; use that path for
 runtime/native checks. Remove the variable to return to the default output.
 
 The manual **Native Windows editing regression** GitHub Actions workflow accepts

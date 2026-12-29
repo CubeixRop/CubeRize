@@ -1,4 +1,4 @@
-CubeRize 0.1.5 - Windows x64
+CubeRize 0.1.6 - Windows x64
 
 Extract the entire archive, then open CubeRize.exe.
 Keep resources/ and all other supplied files beside the executable.
@@ -44,9 +44,10 @@ React and Inter notices are in third-party-notices/.
 Lucide icon notices are in third-party-notices/lucide-react.txt.
 The OpenAI/Codex identification mark remains its owner's trademark. It identifies
 a client-reported Codex stage and does not imply endorsement of CubeRize.
+Rust notices are in resources/server/notices/rust/.
 Python and its dependencies are in resources/server/notices/python/.
 The independent FFmpeg/x264 tools are GPL-2.0-or-later; their notices, exact
 source manifest, and build configuration are in resources/server/notices/ffmpeg/.
 Matching media sources and build scripts are available with this release:
-https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.5
-See CubeRize-media-sources-v0.1.5.tar.gz.
+https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.6
+See CubeRize-media-sources-v0.1.6.tar.gz.

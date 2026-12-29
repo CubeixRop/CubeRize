@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6 - 2026-12-29
+
+- The Windows app now bundles a Rust engine for workflow checkpoints, storyboard timing, video assembly, file checks and exports. The React/TypeScript editor reports the engine version, verified resolution, and how many scenes have narration.
+- Scene encoding uses up to two FFmpeg workers per job. Rust assembles scenes in order, encodes AAC once and checks the output with FFprobe before publication. Stopping an encode keeps the previous video.
+- Python continues to handle model requests, sampled-frame vision analysis, local storage, scheduling, illustrations and system speech. SQLite transactions now release their handles promptly on Windows.
+- Source builds require Rust and Cargo. For Windows, extract the entire portable ZIP into a fresh folder. See [release checks](docs/release-validation-0.1.6.md).
+
 ## 0.1.5 — 2026-12-23
 
 - Added explicit window-scoped select-all, copy, cut, paste, undo and redo accelerators while preserving the menu-free window, F11 and bounded zoom. Ordinary typing, AltGr and unrelated modifier combinations pass through.

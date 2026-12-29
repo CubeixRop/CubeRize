@@ -1,5 +1,11 @@
 # Current maintenance handoff
 
+## v0.1.6 - Windows x64 release, 2026-12-29
+
+- [Release](https://github.com/CubeixRop/CubeRize/releases/tag/v0.1.6) and [validation](release-validation-0.1.6.md). The Rust production engine is required; build from the root with `npm ci` and `npm run build`. The TypeScript UI uses the loopback Python service. See `engine/README.md` for the native contract.
+- The versioned local package and assets are in `release/v0.1.6/`. Distribute the complete ZIP. Use the versioned corresponding sources with the matching FFmpeg binaries; keep the checksums, notices and earlier releases intact.
+- 4 Rust, 78 backend and 19 desktop/MCP tests passed. Local records in `artifacts/release-016/`: `package.log`, `rust.log`, `backend.log`, `desktop.log`, `native.log`, `frozen.json`, `acceptance.json`, `artifacts.json`. The packaged short and long runs used scripted MCP handoffs and real narration. Hosted model compatibility and performance remain unmeasured.
+
 ## Native production engine — local development, 2026-12-29
 
 Source is based on v0.1.5; the public release below predates the native engine.
